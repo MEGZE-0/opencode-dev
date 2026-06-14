@@ -13,6 +13,33 @@ import { ConfigPermission } from "./permission"
 
 const log = Log.create({ service: "config" })
 
+export function descriptionFromPrompt(prompt: string) {
+  const first = prompt
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line && !line.startsWith("#"))
+  if (!first) return
+
+  const role = first.match(/^role:\s*(.+)$/i)?.[1]
+  if (role) return sentence(role)
+
+  const nexusflow = first.match(/^You are the NexusFlow [\w-]+ agent for (.+)$/i)?.[1]
+  if (nexusflow) return sentence(nexusflow)
+
+  return sentence(
+    first
+      .replace(/^You are (?:an?|the) /i, "")
+      .replace(/^the NexusFlow [\w-]+ agent:?\s*/i, "")
+      .replace(/\s+/g, " "),
+  )
+}
+
+function sentence(value: string) {
+  const trimmed = (value.trim().match(/^.*?[.!?](?:\s|$)/)?.[0] ?? value).trim().replace(/[.:;,\s]+$/, "")
+  if (!trimmed) return
+  return `${trimmed[0]?.toUpperCase()}${trimmed.slice(1)}.`
+}
+
 const Color = Schema.Union([
   Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/)),
   Schema.Literals(["primary", "secondary", "accent", "success", "warning", "error", "info"]),
@@ -122,6 +149,7 @@ export async function load(dir: string) {
     const config = {
       name,
       ...md.data,
+      description: md.data.description ?? descriptionFromPrompt(md.content),
       prompt: md.content.trim(),
     }
     result[config.name] = ConfigParse.schema(Info, config, item)

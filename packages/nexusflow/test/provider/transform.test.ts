@@ -1241,7 +1241,12 @@ describe("ProviderTransform.message - surrogate sanitization", () => {
         content: [
           { type: "text", text: text("assistant text") },
           { type: "reasoning", text: text("assistant reasoning") },
-          { type: "tool-call", toolCallId: "call-1", toolName: "Read", input: { filePath: ".nexusflow/tool/emoji.ts" } },
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "Read",
+            input: { filePath: ".nexusflow/tool/emoji.ts" },
+          },
           {
             type: "tool-result",
             toolCallId: "call-2",
@@ -2437,6 +2442,24 @@ describe("ProviderTransform.variants", () => {
     })
     const result = ProviderTransform.variants(model)
     expect(result).toEqual({})
+  })
+
+  test("big pickle exposes ordered reasoning efforts", () => {
+    const model = createMockModel({
+      id: "nexusflow/big-pickle",
+      providerID: "nexusflow",
+      api: {
+        id: "big-pickle",
+        url: "https://api.nexusflow.ai",
+        npm: "@ai-sdk/openai-compatible",
+      },
+    })
+    expect(ProviderTransform.variants(model)).toEqual({
+      low: { reasoningEffort: "low" },
+      medium: { reasoningEffort: "medium" },
+      high: { reasoningEffort: "high" },
+      xhigh: { reasoningEffort: "xhigh" },
+    })
   })
 
   test("mistral models with reasoning support return variants", () => {

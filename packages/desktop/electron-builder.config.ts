@@ -39,6 +39,21 @@ const getBase = (): Configuration => ({
       to: "native/",
       filter: ["index.js", "index.d.ts", "build/Release/mac_window.node", "swift-build/**"],
     },
+    {
+      from: "../../.opencode/agent/",
+      to: "nexusflow-config/agent/",
+      filter: ["**/*.md"],
+    },
+    {
+      from: "../../.opencode/agents/",
+      to: "nexusflow-config/agents/",
+      filter: ["**/*.md"],
+    },
+    {
+      from: "resources/nexusflow-config/",
+      to: "nexusflow-config/",
+      filter: ["**/*"],
+    },
   ],
   mac: {
     category: "public.app-category.developer-tools",

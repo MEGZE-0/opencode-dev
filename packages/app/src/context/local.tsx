@@ -6,7 +6,7 @@ import { createStore } from "solid-js/store"
 import { useModels } from "@/context/models"
 import { useProviders } from "@/hooks/use-providers"
 import { Persist, persisted } from "@/utils/persist"
-import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "./model-variant"
+import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant, sortModelVariants } from "./model-variant"
 import { useSDK } from "./sdk"
 import { useSync } from "./sync"
 
@@ -61,7 +61,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const models = useModels()
 
     const id = createMemo(() => params.id || undefined)
-    const list = createMemo(() => sync.data.agent.filter((item) => item.mode !== "subagent" && !item.hidden))
+    const list = createMemo(() => sync.data.agent.filter((item) => !item.hidden))
     const connected = createMemo(() => new Map(providers.connected().map((item) => [item.id, item])))
 
     const [saved, setSaved] = persisted(
@@ -328,7 +328,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         list() {
           const item = current()
           if (!item?.variants) return []
-          return Object.keys(item.variants)
+          return sortModelVariants(Object.keys(item.variants))
         },
         set(value: string | undefined) {
           batch(() => {

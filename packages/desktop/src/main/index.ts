@@ -7,7 +7,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import type { Event } from "electron"
-import { app, BrowserWindow } from "electron"
+import { app, BrowserWindow, dialog } from "electron"
 
 import contextMenu from "electron-context-menu"
 
@@ -37,7 +37,7 @@ import {
 } from "./windows"
 import { migrate } from "./migrate"
 import { checkUpdate, checkForUpdates, installUpdate, setupAutoUpdater } from "./updater"
-import { Deferred, Effect, Fiber } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber } from "effect"
 
 const APP_NAMES: Record<string, string> = {
   dev: "OpenCode Dev",
@@ -142,6 +142,7 @@ const main = Effect.gen(function* () {
     onboardingTestRoot ? join(onboardingTestRoot, "desktop") : join(app.getPath("appData"), appId),
   )
   if (onboardingTestRoot) app.setPath("sessionData", join(onboardingTestRoot, "session"))
+  if (app.isPackaged) process.env.NEXUSFLOW_CONFIG_DIR ??= join(process.resourcesPath, "nexusflow-config")
   logger = initLogging()
   initCrashReporter()
 
@@ -172,7 +173,7 @@ const main = Effect.gen(function* () {
   preferAppEnv(app.getPath("userData"))
 
   app.on("second-instance", (_event: Event, argv: string[]) => {
-    const urls = argv.filter((arg: string) => arg.startsWith("opencode://"))
+    const urls = argv.filter((arg: string) => arg.startsWith("nexusflow://") || arg.startsWith("opencode://"))
     if (urls.length) {
       logger.log("deep link received via second-instance", { urls })
       emitDeepLinks(urls)
@@ -268,6 +269,7 @@ const main = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady())
 
   if (!TEST_ONBOARDING) migrate()
+  app.setAsDefaultProtocolClient("nexusflow")
   app.setAsDefaultProtocolClient("opencode")
   registerRendererProtocol()
   setDockIcon()
@@ -373,6 +375,16 @@ const main = Effect.gen(function* () {
 
   const loadingTaskExit = yield* Fiber.await(loadingTask)
   logger.log("Fiber.await(loadingTask) returned", { exit: loadingTaskExit })
+  if (Exit.isFailure(loadingTaskExit)) {
+    const error = Cause.pretty(loadingTaskExit.cause)
+    logger.error("local server failed to start", { error })
+    dialog.showErrorBox(
+      "Orchestra Code failed to start",
+      `The local server could not start.\n\n${error}\n\nLogs: ${join(app.getPath("userData"), "logs")}`,
+    )
+    app.quit()
+    return
+  }
   setInitStep({ phase: "done" })
   logger.log("Calling Deferred.succeed(initComplete)")
   const succeedRes = yield* Deferred.succeed(initComplete, undefined as void)

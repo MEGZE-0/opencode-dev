@@ -1,7 +1,6 @@
 import { type SQLiteBunDatabase } from "drizzle-orm/bun-sqlite"
 import { migrate } from "drizzle-orm/bun-sqlite/migrator"
 import { type SQLiteTransaction } from "drizzle-orm/sqlite-core"
-export * from "drizzle-orm"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { LocalContext } from "@/util/local-context"
 import { Global } from "@nexusflow/core/global"
@@ -197,4 +196,12 @@ export function transaction<T>(
   }
 }
 
-export * as Database from "./db"
+export const Database = {
+  Client,
+  close,
+  effect,
+  getChannelPath,
+  getPath,
+  transaction,
+  use,
+}

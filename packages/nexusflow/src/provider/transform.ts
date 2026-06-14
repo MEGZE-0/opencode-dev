@@ -635,6 +635,11 @@ export function variants(model: Provider.Model): Record<string, Record<string, a
   const id = model.id.toLowerCase()
   const adaptiveOpus = anthropicOpus47OrLater(model.api.id)
   const adaptiveEfforts = anthropicAdaptiveEfforts(model.api.id)
+  if (id.includes("big-pickle")) {
+    return Object.fromEntries(
+      [...WIDELY_SUPPORTED_EFFORTS, "xhigh"].map((effort) => [effort, { reasoningEffort: effort }]),
+    )
+  }
   if (
     id.includes("deepseek-chat") ||
     id.includes("deepseek-reasoner") ||
@@ -644,8 +649,7 @@ export function variants(model: Provider.Model): Record<string, Record<string, a
     id.includes("glm") ||
     id.includes("kimi") ||
     id.includes("k2p") ||
-    id.includes("qwen") ||
-    id.includes("big-pickle")
+    id.includes("qwen")
   )
     return {}
 

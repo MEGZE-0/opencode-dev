@@ -80,6 +80,8 @@ import {
   deepLinkEvent,
   drainPendingDeepLinks,
 } from "./layout/deep-links"
+import { parsePetInstallDeepLink } from "@/utils/pet"
+import { DialogInstallPet } from "@/components/dialog-install-pet"
 import { createInlineEditorController } from "./layout/inline-editor"
 import {
   LocalWorkspace,
@@ -1005,7 +1007,12 @@ export default function Layout(props: ParentProps) {
         title: "Creator Wizard",
         category: language.t("command.category.project"),
         keybind: "mod+shift+c",
-        onSelect: () => dialog.show(() => <Dialog fit><CreatorWizard /></Dialog>),
+        onSelect: () =>
+          dialog.show(() => (
+            <Dialog fit>
+              <CreatorWizard />
+            </Dialog>
+          )),
       },
       {
         id: "sidebar.toggle",
@@ -1378,6 +1385,12 @@ export default function Layout(props: ParentProps) {
 
   const handleDeepLinks = (urls: string[]) => {
     if (!server.isLocal()) return
+
+    for (const url of urls) {
+      const pet = parsePetInstallDeepLink(url)
+      if (!pet) continue
+      dialog.show(() => <DialogInstallPet pet={pet} />)
+    }
 
     for (const directory of collectOpenProjectDeepLinks(urls)) {
       void openProject(directory)

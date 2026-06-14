@@ -18,6 +18,13 @@ export interface SoundSettings {
   errors: string
 }
 
+export type CustomPet = {
+  id: string
+  name: string
+  imageUrl: string
+  description?: string
+}
+
 export interface Settings {
   general: {
     autoSave: boolean
@@ -43,6 +50,12 @@ export interface Settings {
     mono: string
     sans: string
     terminal: string
+    pet: {
+      enabled: boolean
+      selected: string
+      motion: boolean
+      custom: CustomPet[]
+    }
   }
   keybinds: Record<string, string>
   permissions: {
@@ -120,7 +133,7 @@ const defaultSettings: Settings = {
     shellToolPartsExpanded: false,
     editToolPartsExpanded: false,
     showSessionProgressBar: true,
-    showCustomAgents: false,
+    showCustomAgents: true,
   },
   updates: {
     startup: true,
@@ -130,6 +143,12 @@ const defaultSettings: Settings = {
     mono: "",
     sans: "",
     terminal: "",
+    pet: {
+      enabled: true,
+      selected: "nexus",
+      motion: true,
+      custom: [],
+    },
   },
   keybinds: {},
   permissions: {
@@ -271,6 +290,48 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         terminalFont: withFallback(() => store.appearance?.terminal, defaultSettings.appearance.terminal),
         setTerminalFont(value: string) {
           setStore("appearance", "terminal", value.trim() ? value : "")
+        },
+        pet: {
+          enabled: withFallback(() => store.appearance?.pet?.enabled, defaultSettings.appearance.pet.enabled),
+          setEnabled(value: boolean) {
+            setStore("appearance", "pet", "enabled", value)
+          },
+          selected: withFallback(() => store.appearance?.pet?.selected, defaultSettings.appearance.pet.selected),
+          select(value: string) {
+            setStore("appearance", "pet", "selected", value)
+          },
+          motion: withFallback(() => store.appearance?.pet?.motion, defaultSettings.appearance.pet.motion),
+          setMotion(value: boolean) {
+            setStore("appearance", "pet", "motion", value)
+          },
+          custom: withFallback(() => store.appearance?.pet?.custom, defaultSettings.appearance.pet.custom),
+          install(input: Omit<CustomPet, "id">) {
+            const current = store.appearance?.pet?.custom ?? []
+            const match = current.find((item) => item.imageUrl === input.imageUrl)
+            const item = {
+              ...input,
+              id: match?.id ?? `custom-${crypto.randomUUID()}`,
+            }
+            setStore(
+              "appearance",
+              "pet",
+              "custom",
+              match ? current.map((entry) => (entry.id === match.id ? item : entry)) : [...current, item],
+            )
+            setStore("appearance", "pet", "selected", item.id)
+            setStore("appearance", "pet", "enabled", true)
+            return item
+          },
+          remove(id: string) {
+            setStore(
+              "appearance",
+              "pet",
+              "custom",
+              (store.appearance?.pet?.custom ?? []).filter((item) => item.id !== id),
+            )
+            if (store.appearance?.pet?.selected !== id) return
+            setStore("appearance", "pet", "selected", defaultSettings.appearance.pet.selected)
+          },
         },
       },
       keybinds: {

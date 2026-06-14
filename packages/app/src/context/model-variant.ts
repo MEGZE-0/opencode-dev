@@ -18,6 +18,24 @@ type VariantInput = {
   configured: string | undefined
 }
 
+const effortOrder = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+export function sortModelVariants(variants: string[]) {
+  return variants.toSorted((a, b) => {
+    const left = effortOrder.indexOf(a)
+    const right = effortOrder.indexOf(b)
+    if (left === -1 && right === -1) return a.localeCompare(b)
+    if (left === -1) return 1
+    if (right === -1) return -1
+    return left - right
+  })
+}
+
+export function formatModelVariant(variant: string) {
+  if (variant === "xhigh") return "Extra high"
+  return variant
+}
+
 export function getConfiguredAgentVariant(input: { agent: Agent | undefined; model: Model | undefined }) {
   if (!input.agent?.variant) return undefined
   if (!input.agent.model) return undefined

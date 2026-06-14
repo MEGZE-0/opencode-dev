@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test"
-import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "./model-variant"
+import {
+  cycleModelVariant,
+  formatModelVariant,
+  getConfiguredAgentVariant,
+  resolveModelVariant,
+  sortModelVariants,
+} from "./model-variant"
 
 describe("model variant", () => {
+  test("sorts reasoning effort from low to extra high", () => {
+    expect(sortModelVariants(["xhigh", "high", "low", "medium"])).toEqual(["low", "medium", "high", "xhigh"])
+    expect(formatModelVariant("xhigh")).toBe("Extra high")
+  })
+
   test("resolves configured agent variant when model matches", () => {
     const value = getConfiguredAgentVariant({
       agent: {

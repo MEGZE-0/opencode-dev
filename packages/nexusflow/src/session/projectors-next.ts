@@ -1,5 +1,5 @@
-import { and, desc, eq } from "@/storage/db"
-import type { Database } from "@/storage/db"
+import type { TxOrDb } from "@/storage/db"
+import { and, desc, eq } from "drizzle-orm"
 import { SessionMessage } from "@nexusflow/core/session-message"
 import { SessionMessageUpdater } from "@nexusflow/core/session-message-updater"
 import { SessionEvent } from "@nexusflow/core/session-event"
@@ -26,7 +26,7 @@ function encodeMessageData(value: unknown): SessionMessageData {
   return encodeDateTimes(value) as SessionMessageData
 }
 
-function sqlite(db: Database.TxOrDb, sessionID: SessionID): SessionMessageUpdater.Adapter<void> {
+function sqlite(db: TxOrDb, sessionID: SessionID): SessionMessageUpdater.Adapter<void> {
   return {
     getCurrentAssistant() {
       return db
@@ -115,7 +115,7 @@ function sqlite(db: Database.TxOrDb, sessionID: SessionID): SessionMessageUpdate
   }
 }
 
-function update(db: Database.TxOrDb, event: SessionEvent.Event) {
+function update(db: TxOrDb, event: SessionEvent.Event) {
   SessionMessageUpdater.update(sqlite(db, event.data.sessionID), event)
 }
 

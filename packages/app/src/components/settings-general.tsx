@@ -30,6 +30,8 @@ import { decode64 } from "@/utils/base64"
 import { playSoundById, SOUND_OPTIONS } from "@/utils/sound"
 import { Link } from "./link"
 import { SettingsList } from "./settings-list"
+import { BUILTIN_PETS, type PetDefinition } from "./pet-companion"
+import { parsePetInstallDeepLink } from "@/utils/pet"
 
 let demoSoundState = {
   cleanup: undefined as (() => void) | undefined,
@@ -91,6 +93,9 @@ export const SettingsGeneral: Component = () => {
 
   const [store, setStore] = createStore({
     checking: false,
+    petName: "",
+    petImageUrl: "",
+    petDescription: "",
   })
 
   const linux = createMemo(() => platform.platform === "desktop" && platform.os === "linux")
@@ -270,6 +275,38 @@ export const SettingsGeneral: Component = () => {
   const mono = () => monoInput(settings.appearance.font())
   const sans = () => sansInput(settings.appearance.uiFont())
   const terminal = () => terminalInput(settings.appearance.terminalFont())
+  const petOptions = createMemo<PetDefinition[]>(() => [
+    ...BUILTIN_PETS,
+    ...settings.appearance.pet.custom().map((pet) => ({
+      ...pet,
+      accent: "#6C63FF",
+      description: pet.description ?? "A custom companion.",
+    })),
+  ])
+  const selectedPet = createMemo(
+    () => petOptions().find((pet) => pet.id === settings.appearance.pet.selected()) ?? petOptions()[0],
+  )
+  const installPet = () => {
+    const parsed =
+      parsePetInstallDeepLink(store.petImageUrl.trim()) ??
+      parsePetInstallDeepLink(
+        `nexusflow://pets/install?name=${encodeURIComponent(store.petName)}&imageUrl=${encodeURIComponent(store.petImageUrl)}&description=${encodeURIComponent(store.petDescription)}`,
+      )
+    if (!parsed) {
+      showToast({
+        title: language.t("settings.general.row.pet.install.invalid"),
+        description: language.t("settings.general.row.pet.install.invalidDescription"),
+        variant: "error",
+      })
+      return
+    }
+    settings.appearance.pet.install(parsed)
+    setStore({ petName: "", petImageUrl: "", petDescription: "" })
+    showToast({
+      title: language.t("settings.general.row.pet.install.success"),
+      description: parsed.name,
+    })
+  }
 
   const soundSelectProps = (
     enabled: () => boolean,
@@ -539,6 +576,107 @@ export const SettingsGeneral: Component = () => {
             size="small"
             triggerVariant="settings"
           />
+        </SettingsRow>
+
+        <SettingsRow
+          title={language.t("settings.general.row.pet.title")}
+          description={language.t("settings.general.row.pet.description")}
+        >
+          <div class="flex items-center gap-2">
+            <Select
+              data-action="settings-pet"
+              options={petOptions()}
+              current={selectedPet()}
+              value={(pet) => pet.id}
+              label={(pet) => pet.name}
+              onSelect={(pet) => pet && settings.appearance.pet.select(pet.id)}
+              variant="secondary"
+              size="small"
+              triggerVariant="settings"
+              triggerStyle={{ "min-width": "160px" }}
+            >
+              {(pet) => (
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="size-2.5 shrink-0 rounded-full" style={{ background: pet?.accent ?? "#6C63FF" }} />
+                  <span class="min-w-0">
+                    <span class="block truncate text-12-medium">{pet?.name}</span>
+                    <span class="block max-w-[230px] truncate text-11-regular text-text-weak">{pet?.description}</span>
+                  </span>
+                </div>
+              )}
+            </Select>
+            <Switch
+              checked={settings.appearance.pet.enabled()}
+              onChange={(checked) => settings.appearance.pet.setEnabled(checked)}
+            />
+          </div>
+        </SettingsRow>
+
+        <SettingsRow
+          title={language.t("settings.general.row.pet.motion.title")}
+          description={language.t("settings.general.row.pet.motion.description")}
+        >
+          <Switch
+            checked={settings.appearance.pet.motion()}
+            onChange={(checked) => settings.appearance.pet.setMotion(checked)}
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          title={language.t("settings.general.row.pet.install.title")}
+          description={language.t("settings.general.row.pet.install.description")}
+        >
+          <div class="flex w-full max-w-[440px] flex-col gap-2">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <TextField
+                label={language.t("settings.general.row.pet.install.name")}
+                hideLabel
+                value={store.petName}
+                onChange={(value) => setStore("petName", value)}
+                placeholder={language.t("settings.general.row.pet.install.name")}
+              />
+              <TextField
+                label={language.t("settings.general.row.pet.install.url")}
+                hideLabel
+                value={store.petImageUrl}
+                onChange={(value) => setStore("petImageUrl", value)}
+                placeholder="https://... or codex://pets/install?..."
+                spellcheck={false}
+                autocapitalize="off"
+              />
+            </div>
+            <div class="flex gap-2">
+              <TextField
+                label={language.t("settings.general.row.pet.install.optionalDescription")}
+                hideLabel
+                value={store.petDescription}
+                onChange={(value) => setStore("petDescription", value)}
+                placeholder={language.t("settings.general.row.pet.install.optionalDescription")}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="small"
+                disabled={
+                  !store.petImageUrl.trim() ||
+                  (!store.petName.trim() && !parsePetInstallDeepLink(store.petImageUrl.trim()))
+                }
+                onClick={installPet}
+              >
+                {language.t("settings.general.row.pet.install.action")}
+              </Button>
+              <Show when={selectedPet()?.id.startsWith("custom-")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="small"
+                  onClick={() => settings.appearance.pet.remove(selectedPet()!.id)}
+                >
+                  {language.t("common.remove")}
+                </Button>
+              </Show>
+            </div>
+          </div>
         </SettingsRow>
 
         <SettingsRow

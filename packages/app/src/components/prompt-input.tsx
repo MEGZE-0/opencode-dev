@@ -30,6 +30,7 @@ import {
   AgentPart,
   FileAttachmentPart,
 } from "@/context/prompt"
+import { formatModelVariant } from "@/context/model-variant"
 import { useLayout } from "@/context/layout"
 import { useNavigate } from "@solidjs/router"
 import { useSDK } from "@/context/sdk"
@@ -78,6 +79,9 @@ import { useQueryOptions } from "@/context/server-sync"
 import { pathKey } from "@/utils/path-key"
 import { base64Encode } from "@nexusflow/core/util/encode"
 import { displayName } from "@/pages/layout/helpers"
+import type { Agent } from "@nexusflow/sdk/v2/client"
+import { PetCompanion } from "./pet-companion"
+import { petActivity } from "@/utils/pet"
 
 interface PromptInputProps {
   class?: string
@@ -498,6 +502,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       keybind: normalModeKey,
       disabled: store.mode === "normal",
       onSelect: () => setMode("normal"),
+    },
+    {
+      id: "pet.toggle",
+      title: settings.appearance.pet.enabled() ? language.t("command.pet.tuck") : language.t("command.pet.wake"),
+      description: language.t("command.pet.description"),
+      category: language.t("command.category.session"),
+      slash: "pet",
+      onSelect: () => settings.appearance.pet.setEnabled(!settings.appearance.pet.enabled()),
     },
   ])
 
@@ -1318,6 +1330,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   const modelControlState = createMemo<ComposerModelControlState>(() => ({
     loading: providersLoading(),
+    loadingLabel: language.t("common.loading"),
     paid: providers.paid().length > 0,
     title: language.t("command.model.choose"),
     keybind: command.keybind("model.choose"),
@@ -1348,7 +1361,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     if (!search) return projects()
     return projects().filter((project) => displayName(project).toLowerCase().includes(search))
   })
-  const showAgentControl = createMemo(() => settings.general.showCustomAgents() && agentNames().length > 0)
+  const showAgentControl = createMemo(
+    () => settings.general.showCustomAgents() && (agentsLoading() || agentNames().length > 0),
+  )
   const selectProject = (worktree: string) => {
     setPicker({
       projectOpen: false,
@@ -1416,16 +1431,37 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     searchRef: (el) => (projectSearchRef = el),
   }))
   const agentControlState = createMemo<ComposerAgentControlState>(() => ({
+    loading: agentsLoading(),
+    loadingLabel: language.t("common.loading"),
     title: language.t("command.agent.cycle"),
     keybind: command.keybind("agent.cycle"),
-    options: agentNames(),
-    current: local.agent.current()?.name ?? "",
+    options: local.agent.list(),
+    current: local.agent.current(),
     style: control(),
     onSelect: (value) => {
-      local.agent.set(value)
+      local.agent.set(value?.name)
       restoreFocus()
     },
   }))
+  const petState = createMemo(() => {
+    const sessionID = params.id
+    const messages = sessionID ? (sync.data.message[sessionID] ?? []) : []
+    const assistant = messages.findLast((message) => message.role === "assistant")
+    const parts = assistant ? (sync.data.part[assistant.id] ?? []) : []
+    const status = sessionID ? sync.data.session_status[sessionID] : undefined
+    return petActivity({
+      promptDirty: prompt.dirty(),
+      working: working(),
+      retry: status?.type === "retry",
+      waiting:
+        !!sessionID &&
+        ((sync.data.permission[sessionID]?.length ?? 0) > 0 || (sync.data.question[sessionID]?.length ?? 0) > 0),
+      toolRunning: parts.some((part) => part.type === "tool" && part.state.status === "running"),
+      hasReasoning: parts.some((part) => part.type === "reasoning" && part.text.trim().length > 0),
+      hasResponse: parts.some((part) => part.type === "text" && part.text.trim().length > 0),
+      error: assistant?.role === "assistant" && !!assistant.error,
+    })
+  })
   const newProjectTriggerState = createMemo<ComposerPickerTriggerState>(() => ({
     action: "prompt-project",
     icon: "folder-add-left",
@@ -1438,6 +1474,14 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   return (
     <div class="relative size-full flex flex-col gap-0">
       {(promptReady(), null)}
+      <Show when={settings.appearance.pet.enabled()}>
+        <PetCompanion
+          selected={settings.appearance.pet.selected()}
+          custom={settings.appearance.pet.custom()}
+          activity={petState()}
+          motion={settings.appearance.pet.motion()}
+        />
+      </Show>
       <PromptPopover
         popover={store.popover}
         setSlashPopoverRef={(el) => (slashPopoverRef = el)}
@@ -1569,6 +1613,32 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                     <ComposerPickerTrigger state={newProjectTriggerState()} />
                   </Show>
                   <ComposerModelControl state={modelControlState()} />
+                  <Show when={!providersLoading() && variants().length > 2}>
+                    <TooltipKeybind
+                      placement="top"
+                      gutter={4}
+                      title={language.t("command.model.variant.cycle")}
+                      keybind={command.keybind("model.variant.cycle")}
+                    >
+                      <Select
+                        size="normal"
+                        options={variants()}
+                        current={local.model.variant.current() ?? "default"}
+                        label={(value) =>
+                          value === "default" ? language.t("common.default") : formatModelVariant(value)
+                        }
+                        onSelect={(value) => {
+                          local.model.variant.set(value === "default" ? undefined : value)
+                          restoreFocus()
+                        }}
+                        class="max-w-[140px] justify-start capitalize text-v2-text-text-faint"
+                        valueClass="truncate text-[13px] font-[440] leading-5 text-v2-text-text-faint"
+                        triggerStyle={control()}
+                        triggerProps={{ "data-action": "prompt-model-variant" }}
+                        variant="ghost"
+                      />
+                    </TooltipKeybind>
+                  </Show>
                 </div>
                 <Tooltip placement="top" inactive={!working() && blank()} value={tip()}>
                   <IconButton
@@ -1903,7 +1973,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                                 size="normal"
                                 options={variants()}
                                 current={local.model.variant.current() ?? "default"}
-                                label={(x) => (x === "default" ? language.t("common.default") : x)}
+                                label={(x) => (x === "default" ? language.t("common.default") : formatModelVariant(x))}
                                 onSelect={(value) => {
                                   local.model.variant.set(value === "default" ? undefined : value)
                                   restoreFocus()
@@ -1962,16 +2032,19 @@ type ComposerPickerState = {
 }
 
 type ComposerAgentControlState = {
+  loading: boolean
+  loadingLabel: string
   title: string
   keybind: string
-  options: string[]
-  current: string
+  options: Agent[]
+  current?: Agent
   style: JSX.CSSProperties | undefined
-  onSelect: (value: string | undefined) => void
+  onSelect: (value: Agent | undefined) => void
 }
 
 type ComposerModelControlState = {
   loading: boolean
+  loadingLabel: string
   paid: boolean
   title: string
   keybind: string
@@ -2068,31 +2141,152 @@ function ComposerPicker(props: { state: ComposerPickerState }) {
 }
 
 function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
-  return (
-    <div class="relative">
-      <div class="pointer-events-none absolute left-2 top-1/2 z-10 flex size-4 -translate-y-1/2 items-center justify-center text-v2-icon-icon-muted">
-        <Icon name="sliders" size="small" />
+  const [open, setOpen] = createSignal(false)
+  const [search, setSearch] = createSignal("")
+  let searchRef: HTMLInputElement | undefined
+  const results = createMemo(() => {
+    const value = search().trim().toLowerCase()
+    if (!value) return props.state.options
+    return props.state.options.filter((agent) =>
+      [agent.name, agent.description, agent.model?.modelID, agent.model?.providerID]
+        .filter((item): item is string => !!item)
+        .some((item) => item.toLowerCase().includes(value)),
+    )
+  })
+  const primary = createMemo(() => results().filter((agent) => agent.mode !== "subagent"))
+  const specialists = createMemo(() => results().filter((agent) => agent.mode === "subagent"))
+  const select = (agent: Agent) => {
+    props.state.onSelect(agent)
+    setOpen(false)
+    setSearch("")
+  }
+  const group = (label: string, agents: Agent[]) => (
+    <Show when={agents.length > 0}>
+      <div class="px-3 pb-1 pt-2 text-[10px] font-[600] uppercase tracking-[0.08em] text-v2-text-text-faint">
+        {label}
       </div>
-      <TooltipKeybind placement="top" gutter={4} title={props.state.title} keybind={props.state.keybind}>
-        <Select
-          size="normal"
-          options={props.state.options}
-          current={props.state.current}
-          onSelect={props.state.onSelect}
-          class="max-w-[175px] justify-start text-v2-text-text-faint [&_[data-component=icon]]:text-v2-icon-icon-muted"
-          valueClass="truncate pl-5 text-[13px] font-[440] leading-5 text-v2-text-text-faint"
-          triggerStyle={props.state.style}
-          triggerProps={{ "data-action": "prompt-agent" }}
+      <For each={agents}>
+        {(agent) => (
+          <button
+            type="button"
+            class="flex w-full items-start gap-2 rounded px-3 py-2 text-left hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+            onClick={() => select(agent)}
+          >
+            <span
+              class="mt-1.5 size-2 shrink-0 rounded-full"
+              style={{ background: agent.color ?? (agent.mode === "subagent" ? "#8b8b95" : "#6c63ff") }}
+            />
+            <span class="min-w-0 flex-1">
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="truncate text-[13px] font-[560] leading-5 text-v2-text-text-base">{agent.name}</span>
+                <Show when={agent.model}>
+                  {(model) => (
+                    <span class="max-w-[135px] truncate rounded bg-v2-background-bg-base px-1.5 py-0.5 text-[10px] font-[500] leading-3 text-v2-text-text-faint">
+                      {model().modelID}
+                    </span>
+                  )}
+                </Show>
+              </span>
+              <span class="line-clamp-2 text-[11px] font-[440] leading-4 text-v2-text-text-faint">
+                {agent.description ?? `Specialized ${agent.name.replaceAll("-", " ")} agent.`}
+              </span>
+            </span>
+            <Show when={props.state.current?.name === agent.name}>
+              <Icon name="check-small" size="small" class="mt-0.5 shrink-0 text-v2-icon-icon-base" />
+            </Show>
+          </button>
+        )}
+      </For>
+    </Show>
+  )
+
+  return (
+    <Show
+      when={!props.state.loading}
+      fallback={
+        <Button
+          type="button"
           variant="ghost"
-        />
-      </TooltipKeybind>
-    </div>
+          size="normal"
+          disabled
+          class="max-w-[175px] justify-start text-v2-text-text-faint"
+        >
+          <Icon name="sliders" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+          <span class="truncate text-[13px] font-[440] leading-5">{props.state.loadingLabel}</span>
+        </Button>
+      }
+    >
+      <KobaltePopover
+        open={open()}
+        placement="bottom-start"
+        gutter={4}
+        modal={false}
+        onOpenChange={(value) => {
+          setOpen(value)
+          if (value) requestAnimationFrame(() => searchRef?.focus())
+          if (!value) setSearch("")
+        }}
+      >
+        <TooltipKeybind placement="top" gutter={4} title={props.state.title} keybind={props.state.keybind}>
+          <KobaltePopover.Trigger
+            data-action="prompt-agent"
+            type="button"
+            class="flex h-7 max-w-[190px] items-center gap-1.5 rounded px-2 text-v2-text-text-faint transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+            style={props.state.style}
+          >
+            <Icon name="sliders" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+            <span class="min-w-0 truncate text-[13px] font-[440] leading-5">
+              {props.state.current?.name ?? "Choose agent"}
+            </span>
+            <Icon name="chevron-down" size="small" class="shrink-0 text-v2-icon-icon-muted" />
+          </KobaltePopover.Trigger>
+        </TooltipKeybind>
+        <KobaltePopover.Portal>
+          <KobaltePopover.Content
+            class="w-[390px] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] focus:outline-none"
+            onOpenAutoFocus={(event) => event.preventDefault()}
+          >
+            <div class="flex h-10 items-center gap-2 border-b border-v2-border-border-muted px-3 text-v2-icon-icon-muted">
+              <Icon name="magnifying-glass" size="small" class="shrink-0" />
+              <input
+                ref={(element) => (searchRef = element)}
+                value={search()}
+                placeholder={`Search ${props.state.options.length} agents`}
+                class="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-[440] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
+                onInput={(event) => setSearch(event.currentTarget.value)}
+              />
+              <span class="text-[10px] font-[500] text-v2-text-text-faint">{results().length}</span>
+            </div>
+            <div class="max-h-[360px] overflow-y-auto p-1">
+              {group("Primary agents", primary())}
+              {group("Specialists", specialists())}
+              <Show when={results().length === 0}>
+                <div class="px-3 py-8 text-center text-[12px] text-v2-text-text-faint">No matching agents</div>
+              </Show>
+            </div>
+          </KobaltePopover.Content>
+        </KobaltePopover.Portal>
+      </KobaltePopover>
+    </Show>
   )
 }
 
 function ComposerModelControl(props: { state: ComposerModelControlState }) {
   return (
-    <Show when={!props.state.loading}>
+    <Show
+      when={!props.state.loading}
+      fallback={
+        <Button
+          type="button"
+          variant="ghost"
+          size="normal"
+          disabled
+          class="min-w-0 max-w-[220px] justify-start text-v2-text-text-faint"
+        >
+          <span class="truncate text-[13px] font-[440] leading-5">{props.state.loadingLabel}</span>
+        </Button>
+      }
+    >
       <Show
         when={props.state.paid}
         fallback={
