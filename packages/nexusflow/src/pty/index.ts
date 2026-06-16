@@ -6,6 +6,7 @@ import { EffectBridge } from "@/effect/bridge"
 import { lazy } from "@nexusflow/core/util/lazy"
 import { Plugin } from "@/plugin"
 import { Shell } from "@/shell/shell"
+import { withLocalNodeBin } from "@/util/node-bin-path"
 import type { Proc } from "#pty"
 import * as Log from "@nexusflow/core/util/log"
 import { PtyID } from "./schema"
@@ -202,6 +203,7 @@ export const layer = Layer.effect(
         ...process.env,
         ...input.env,
         ...shell.env,
+        ...withLocalNodeBin(cwd, { ...input.env, ...shell.env }),
         TERM: "xterm-256color",
         NEXUSFLOW_TERMINAL: "1",
       } as Record<string, string>

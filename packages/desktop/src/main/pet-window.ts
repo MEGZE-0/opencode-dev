@@ -18,6 +18,7 @@ let petWindow: BrowserWindow | null = null
 let petState: DesktopPetWindowState | null = null
 let ipcRegistered = false
 let savePositionTimer: ReturnType<typeof setTimeout> | undefined
+let recoveryTimer: ReturnType<typeof setTimeout> | undefined
 
 export function registerPetWindowIpc() {
   if (ipcRegistered) return
@@ -120,14 +121,47 @@ function ensurePetWindow() {
   }
 
   petWindow.on("closed", () => {
+    clearTimeout(recoveryTimer)
+    recoveryTimer = undefined
     petWindow = null
+  })
+  petWindow.on("hide", () => {
+    if (petState?.enabled) schedulePetWindowRecovery("hidden while enabled")
   })
   petWindow.on("move", () => {
     if (petWindow && !petWindow.isDestroyed()) scheduleSavePosition(petWindow.getBounds())
   })
-  petWindow.webContents.on("did-finish-load", broadcastPetWindowState)
+  petWindow.webContents.on("did-finish-load", () => {
+    broadcastPetWindowState()
+    if (petState?.enabled && petWindow && !petWindow.isDestroyed() && !petWindow.isVisible()) petWindow.showInactive()
+  })
+  petWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    schedulePetWindowRecovery("load failed", { errorCode, errorDescription, validatedURL })
+  })
+  petWindow.webContents.on("render-process-gone", (_event, details) => {
+    schedulePetWindowRecovery("renderer gone", details)
+  })
+  petWindow.on("unresponsive", () => {
+    schedulePetWindowRecovery("unresponsive")
+  })
   loadRendererWindow(petWindow, "pet.html")
   return petWindow
+}
+
+function schedulePetWindowRecovery(reason: string, details?: unknown) {
+  if (!petWindow || petWindow.isDestroyed() || !petState?.enabled) return
+  writeLog("window", "recovering pet window", { reason, details }, "warn")
+  clearTimeout(recoveryTimer)
+  recoveryTimer = setTimeout(() => {
+    if (!petWindow || petWindow.isDestroyed() || !petState?.enabled) return
+    try {
+      keepPetReachable(petWindow, true)
+      loadRendererWindow(petWindow, "pet.html")
+      petWindow.showInactive()
+    } catch (error) {
+      writeLog("window", "failed to recover pet window", { reason, error }, "error")
+    }
+  }, 250)
 }
 
 function broadcastPetWindowState() {

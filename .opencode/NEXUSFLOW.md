@@ -118,3 +118,8 @@ Final unified deliverable
 | wordpress-brand-site | WordPress + brand + SEO launch flow |
 | full-saas-build | Frontend + backend + brand + SEO + DevOps + security |
 | output-cleanup | `rmslop`, then `spellcheck` |
+| workbench-preflight | `preflight-doctor` before risky or multi-step work |
+| workbench-quality | `quality-gate` after implementation and before final handoff |
+| workbench-github | `github-flow` for commit, push, PR, checks, and failure explanation |
+| workbench-replay | `agent-replay` to reconstruct agents, tools, files, and decisions |
+| workbench-risk | `risk-meter` for release risk and rollback readiness |

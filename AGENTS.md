@@ -148,7 +148,7 @@ Configured primary orchestration agents: `project-manager`, `planner`, `reporter
 
 Specialist agents include frontend (`react-specialist`, `vite-specialist`, `nextjs-specialist`, `ui-designer`, `typescript-specialist`, `testing-frontend`, `performance-specialist`, `accessibility-specialist`), backend (`nodejs-specialist`, `php-specialist`, `laravel-specialist`, `supabase-specialist`, `database-architect`, `api-architect`), Shopify, WordPress, SEO/AEO/GEO, branding, growth, GitHub, DevOps, security, and strategy divisions.
 
-Automatic command flows are represented by command prompts such as `commit`, `changelog`, `translate`, `learn`, `rmslop`, `spellcheck`, `seo-audit`, `brand-kit`, `shopify-section`, `wp-block`, `api-spec`, `perf-report`, `content-brief`, `ad-creative`, `aeo-optimize`, and `deploy-check`.
+Automatic command flows are represented by command prompts such as `commit`, `changelog`, `translate`, `learn`, `rmslop`, `spellcheck`, `seo-audit`, `brand-kit`, `shopify-section`, `wp-block`, `api-spec`, `perf-report`, `content-brief`, `ad-creative`, `aeo-optimize`, `deploy-check`, `preflight-doctor`, `quality-gate`, `github-flow`, `agent-replay`, and `risk-meter`.
 
 ## NexusFlow Operator Manual
 
@@ -228,6 +228,11 @@ NexusFlow is a local multi-agent orchestration system. `project-manager` identif
 | GitHub issue opened | `github-issue-triage` | triage and duplicate search |
 | PR opened | `github-pr-review` | duplicate and docs checks |
 | deploy intent | `deploy-check` | go/no-go checklist |
+| big task or risky environment | `preflight-doctor` | readiness report and safe fixes |
+| task completed or review requested | `quality-gate` | findings, validation, and ship/no-ship |
+| commit/push/PR intent | `github-flow` | commit, push, PR summary, failure fixes |
+| explain how work happened | `agent-replay` | agent/tool/file replay |
+| release or rollback concern | `risk-meter` | risk score and rollback plan |
 | SEO/ranking/keywords | `seo-triple-threat` | SEO/AEO/GEO roadmap |
 | Shopify/Liquid | `shopify-full-division` | Shopify specialist flow |
 | WordPress/Woo/Gutenberg | `wordpress-full-division` | WordPress specialist flow |
@@ -254,6 +259,11 @@ NexusFlow is a local multi-agent orchestration system. `project-manager` identif
 | ad-creative | nexusflow/claude-opus-4-7 | ads | campaign pack |
 | aeo-optimize | nexusflow/claude-sonnet-4-6 | AI search | AEO plan |
 | deploy-check | nexusflow/claude-haiku-4-5 | deploy | go/no-go report |
+| preflight-doctor | nexusflow/claude-sonnet-4-6 | big task readiness | environment readiness report |
+| quality-gate | nexusflow/claude-opus-4-7 | task completion/review | findings and ship/no-ship |
+| github-flow | nexusflow/claude-sonnet-4-6 | commit/push/PR | GitHub flow and failure explainer |
+| agent-replay | nexusflow/claude-haiku-4-5 | session replay | timeline of agents/tools/files |
+| risk-meter | nexusflow/claude-opus-4-7 | release risk | risk score and rollback plan |
 
 ### Tool Reference
 

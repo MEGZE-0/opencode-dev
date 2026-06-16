@@ -7,6 +7,7 @@ import * as Log from "@nexusflow/core/util/log"
 import { containsPath, type InstanceContext } from "../project/instance-context"
 import { InstanceState } from "@/effect/instance-state"
 import { lazy } from "@/util/lazy"
+import { withLocalNodeBin } from "@/util/node-bin-path"
 import { Language, type Node } from "web-tree-sitter"
 
 import { AppFileSystem } from "@nexusflow/core/filesystem"
@@ -418,6 +419,7 @@ export const ShellTool = Tool.define(
       return {
         ...process.env,
         ...extra.env,
+        ...withLocalNodeBin(cwd, extra.env),
       }
     })
 

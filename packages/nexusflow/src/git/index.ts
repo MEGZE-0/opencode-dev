@@ -1,4 +1,5 @@
 import { AppProcess } from "@nexusflow/core/process"
+import { withLocalNodeBin } from "@/util/node-bin-path"
 import { Effect, Layer, Context, Stream } from "effect"
 import { ChildProcess } from "effect/unstable/process"
 
@@ -111,7 +112,7 @@ export const layer = Layer.effect(
         const result = yield* appProcess.run(
           ChildProcess.make("git", [...cfg, ...args], {
             cwd: opts.cwd,
-            env: opts.env,
+            env: withLocalNodeBin(opts.cwd, opts.env),
             extendEnv: true,
             stdin: opts.stdin ?? "ignore",
             stdout: "pipe",

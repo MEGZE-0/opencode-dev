@@ -37,7 +37,7 @@ import { getSessionPrefetch, SESSION_PREFETCH_TTL } from "@/context/global-sync/
 import { useServerSync } from "@/context/server-sync"
 import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
-import { usePrompt } from "@/context/prompt"
+import { usePrompt, type Prompt } from "@/context/prompt"
 import { useSDK } from "@/context/sdk"
 import { useSettings } from "@/context/settings"
 import { useSync } from "@/context/sync"
@@ -75,6 +75,11 @@ const emptyFollowups: FollowupItem[] = []
 
 type ChangeMode = "git" | "branch" | "turn"
 type VcsMode = "git" | "branch"
+
+type WorkbenchQueueEvent = CustomEvent<{
+  sessionID?: string
+  text?: string
+}>
 
 type SessionHistoryWindowInput = {
   sessionID: () => string | undefined
@@ -1460,6 +1465,33 @@ export default function Page() {
     setFollowup("paused", draft.sessionID, undefined)
   }
 
+  const queueWorkbenchPrompt = (text: string) => {
+    const sessionID = params.id
+    const model = local.model.current()
+    if (!sessionID || !model) {
+      showToast({ variant: "error", title: "Could not queue prompt", description: "No active session or model." })
+      return
+    }
+
+    const content = text.trim()
+    if (!content) return
+
+    const prompt: Prompt = [{ type: "text", content, start: 0, end: content.length }]
+    queueFollowup({
+      sessionID,
+      sessionDirectory: sdk.directory,
+      prompt,
+      context: [],
+      agent: local.agent.current()?.name ?? info()?.agent ?? "project-manager",
+      model: {
+        providerID: model.providerID,
+        modelID: model.id,
+      },
+      variant: local.model.variant.selected() ?? undefined,
+    })
+    showToast({ title: "Queued in session composer" })
+  }
+
   const followupDock = createMemo(() => queuedFollowups().map((item) => ({ id: item.id, text: followupText(item) })))
 
   const sendFollowup = (sessionID: string, id: string, opts?: { manual?: boolean }) => {
@@ -1654,6 +1686,12 @@ export default function Page() {
 
   onMount(() => {
     makeEventListener(document, "keydown", handleKeyDown)
+    makeEventListener(window, "nexusflow:queue-followup", (event) => {
+      const detail = (event as WorkbenchQueueEvent).detail
+      if (!detail?.text) return
+      if (detail.sessionID && detail.sessionID !== params.id) return
+      queueWorkbenchPrompt(detail.text)
+    })
   })
 
   onCleanup(() => {
