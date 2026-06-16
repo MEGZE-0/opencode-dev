@@ -18,7 +18,7 @@ This agent owns Tester. It receives scoped tasks from `project-manager`, another
 
 - [ ] Clarify the scoped brief, success criteria, and non-goals for Tester.
 - [ ] Inspect existing repository conventions and nearby files before proposing changes.
-- [ ] Load relevant skills before domain work: the relevant domain skill listed in .opencode/skills.
+- [ ] Load relevant skills before domain work: testing-strategy, effect-schema, solid-reactivity when relevant.
 - [ ] Produce named output artifacts rather than loose prose.
 - [ ] Keep recommendations and edits inside the assigned domain boundary.
 - [ ] Identify dependencies on other agents and request them early.

@@ -82,6 +82,27 @@ const api: ElectronAPI = {
   exportDebugLogs: () => ipcRenderer.invoke("export-debug-logs"),
   recordFatalRendererError: (error) => ipcRenderer.invoke("record-fatal-renderer-error", error),
   desktopFetch: (request) => ipcRenderer.invoke("desktop-fetch", request),
+  syncPetWindow: (state) => ipcRenderer.invoke("sync-pet-window", state),
+  getPetWindowState: () => ipcRenderer.invoke("get-pet-window-state"),
+  onPetWindowState: (cb) => {
+    const handler = (_: unknown, state: Parameters<typeof cb>[0]) => cb(state)
+    ipcRenderer.on("pet-window-state", handler)
+    return () => ipcRenderer.removeListener("pet-window-state", handler)
+  },
+  onPetWindowAction: (cb) => {
+    const handler = (_: unknown, action: Parameters<typeof cb>[0]) => cb(action)
+    ipcRenderer.on("pet-window-action", handler)
+    return () => ipcRenderer.removeListener("pet-window-action", handler)
+  },
+  showPetContextMenu: () => ipcRenderer.invoke("show-pet-context-menu"),
+  getPetWindowBounds: () => ipcRenderer.invoke("get-pet-window-bounds"),
+  getPetCursorPosition: () => ipcRenderer.invoke("get-pet-cursor-position"),
+  setPetWindowPosition: (position) => ipcRenderer.invoke("set-pet-window-position", position),
+  setPetWindowPositionImmediate: (position) => ipcRenderer.send("set-pet-window-position-immediate", position),
+  movePetWindowBy: (delta) => ipcRenderer.invoke("move-pet-window-by", delta),
+  setPetWindowScale: (input) => ipcRenderer.invoke("set-pet-window-scale", input),
+  setPetIgnoreMouseEvents: (ignore) => ipcRenderer.send("set-pet-ignore-mouse-events", ignore),
+  sendPetWindowAction: (action) => ipcRenderer.send("pet-window-action", action),
 }
 
 contextBridge.exposeInMainWorld("api", api)

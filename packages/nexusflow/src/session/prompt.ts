@@ -1071,14 +1071,18 @@ export const layer = Layer.effect(
 
       const cfg = yield* config.get()
       const textPart = input.parts.length === 1 && input.parts[0]?.type === "text" ? input.parts[0] : undefined
-      const routed = AgentScheduler.plan({
-        text: textPart?.text ?? "",
-        agent: "general",
-        background: true,
-        model: { providerID: info.model.providerID, modelID: info.model.modelID },
-      })
+      const routed =
+        cfg.experimental?.auto_task_routing === false
+          ? []
+          : AgentScheduler.plan({
+              text: textPart?.text ?? "",
+              agent: info.agent,
+              availableAgents: (yield* agents.list()).filter((item) => !item.hidden).map((item) => item.name),
+              background: flags.experimentalBackgroundSubagents,
+              model: { providerID: info.model.providerID, modelID: info.model.modelID },
+            })
       const routedParts: PromptInput["parts"] =
-        routed.length > 1
+        routed.length > 0
           ? [
               {
                 type: "text" as const,

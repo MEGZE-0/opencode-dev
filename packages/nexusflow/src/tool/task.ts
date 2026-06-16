@@ -70,20 +70,16 @@ function backgroundOutput(sessionID: SessionID) {
 function backgroundMessage(input: {
   sessionID: SessionID
   description: string
-  state: "completed" | "error"
+  state: "completed"
   text: string
 }) {
-  const tag = input.state === "completed" ? "task_result" : "task_error"
-  const title =
-    input.state === "completed"
-      ? `Background task completed: ${input.description}`
-      : `Background task failed: ${input.description}`
+  const title = `Background task completed: ${input.description}`
   return [
     `<task id="${input.sessionID}" state="${input.state}">`,
     `<summary>${title}</summary>`,
-    `<${tag}>`,
+    "<task_result>",
     input.text,
-    `</${tag}>`,
+    "</task_result>",
     "</task>",
   ].join("\n")
 }
@@ -109,11 +105,6 @@ export const TaskTool = Tool.define(
     ) {
       const cfg = yield* config.get()
       const runInBackground = params.background === true
-      if (runInBackground && !flags.experimentalBackgroundSubagents) {
-        return yield* Effect.fail(
-          new Error("Background subagents require NEXUSFLOW_EXPERIMENTAL_BACKGROUND_SUBAGENTS=true"),
-        )
-      }
 
       if (!ctx.extra?.bypassAgentCheck) {
         yield* ctx.ask({
@@ -201,7 +192,7 @@ export const TaskTool = Tool.define(
       })
 
       const inject = Effect.fn("TaskTool.injectBackgroundResult")(function* (
-        state: "completed" | "error",
+        state: "completed",
         text: string,
       ) {
         const currentParent = yield* sessions.get(ctx.sessionID)
@@ -239,10 +230,12 @@ export const TaskTool = Tool.define(
           run: runTask().pipe(
             Effect.tap((text) => inject("completed", text).pipe(Effect.ignore)),
             Effect.catchCause((cause) =>
-              (Cause.hasInterruptsOnly(cause)
-                ? Effect.void
-                : inject("error", errorText(Cause.squash(cause))).pipe(Effect.ignore)
-              ).pipe(Effect.andThen(Effect.failCause(cause))),
+              Effect.logDebug("background task failed", {
+                sessionID: nextSession.id,
+                parentSessionID: ctx.sessionID,
+                description: params.description,
+                error: errorText(Cause.squash(cause)),
+              }).pipe(Effect.andThen(Effect.failCause(cause))),
             ),
           ),
         })

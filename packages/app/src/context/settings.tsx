@@ -2,6 +2,7 @@ import { createStore, reconcile } from "solid-js/store"
 import { createEffect, createMemo } from "solid-js"
 import { createSimpleContext } from "@nexusflow/ui/context"
 import { persisted } from "@/utils/persist"
+import type { CodexPetDefinition, LegacyPetDefinition, PetBehavior, PetPosition } from "@/utils/pet"
 
 export interface NotificationSettings {
   agent: boolean
@@ -18,12 +19,15 @@ export interface SoundSettings {
   errors: string
 }
 
-export type CustomPet = {
-  id: string
-  name: string
-  imageUrl: string
-  description?: string
-}
+export type CustomPet =
+  | (Omit<LegacyPetDefinition, "accent"> & {
+      id: string
+    })
+  | (Omit<CodexPetDefinition, "accent"> & {
+      id: string
+    })
+
+export type CustomPetInput = Omit<LegacyPetDefinition, "id" | "accent"> | Omit<CodexPetDefinition, "id" | "accent">
 
 export interface Settings {
   general: {
@@ -55,6 +59,8 @@ export interface Settings {
       selected: string
       motion: boolean
       custom: CustomPet[]
+      behavior?: PetBehavior
+      position?: PetPosition
     }
   }
   keybinds: Record<string, string>
@@ -123,8 +129,8 @@ const defaultSettings: Settings = {
   general: {
     autoSave: true,
     releaseNotes: true,
-    followup: "steer",
-    showFileTree: false,
+    followup: "queue",
+    showFileTree: true,
     showNavigation: false,
     showSearch: false,
     showStatus: false,
@@ -148,6 +154,15 @@ const defaultSettings: Settings = {
       selected: "nexus",
       motion: true,
       custom: [],
+      behavior: {
+        movementEnabled: true,
+        interactionsEnabled: true,
+        freePosition: true,
+      },
+      position: {
+        mode: "anchored",
+        anchor: "bottom-right",
+      },
     },
   },
   keybinds: {},
@@ -185,11 +200,6 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       root.style.setProperty("--font-family-sans", sansFontFamily(store.appearance?.sans))
     })
 
-    createEffect(() => {
-      if (store.general?.followup !== "queue") return
-      setStore("general", "followup", "steer")
-    })
-
     return {
       ready,
       get current() {
@@ -204,12 +214,9 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setReleaseNotes(value: boolean) {
           setStore("general", "releaseNotes", value)
         },
-        followup: withFallback(
-          () => (store.general?.followup === "queue" ? "steer" : store.general?.followup),
-          defaultSettings.general.followup,
-        ),
+        followup: withFallback(() => store.general?.followup, defaultSettings.general.followup),
         setFollowup(value: "queue" | "steer") {
-          setStore("general", "followup", value === "queue" ? "steer" : value)
+          setStore("general", "followup", value)
         },
         showFileTree: withFallback(() => store.general?.showFileTree, defaultSettings.general.showFileTree),
         setShowFileTree(value: boolean) {
@@ -305,9 +312,12 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
             setStore("appearance", "pet", "motion", value)
           },
           custom: withFallback(() => store.appearance?.pet?.custom, defaultSettings.appearance.pet.custom),
-          install(input: Omit<CustomPet, "id">) {
+          install(input: CustomPetInput) {
             const current = store.appearance?.pet?.custom ?? []
-            const match = current.find((item) => item.imageUrl === input.imageUrl)
+            const identity = "webpUrl" in input ? input.webpUrl : input.imageUrl
+            const match = identity
+              ? current.find((item) => ("webpUrl" in item ? item.webpUrl : item.imageUrl) === identity)
+              : undefined
             const item = {
               ...input,
               id: match?.id ?? `custom-${crypto.randomUUID()}`,
@@ -321,6 +331,14 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
             setStore("appearance", "pet", "selected", item.id)
             setStore("appearance", "pet", "enabled", true)
             return item
+          },
+          position: withFallback(() => store.appearance?.pet?.position, defaultSettings.appearance.pet.position),
+          setPosition(value: PetPosition) {
+            setStore("appearance", "pet", "position", value)
+          },
+          behavior: withFallback(() => store.appearance?.pet?.behavior, defaultSettings.appearance.pet.behavior),
+          setBehavior(value: PetBehavior) {
+            setStore("appearance", "pet", "behavior", value)
           },
           remove(id: string) {
             setStore(

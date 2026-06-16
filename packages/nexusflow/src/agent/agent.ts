@@ -353,7 +353,8 @@ export const layer = Layer.effect(
             agents,
             values(),
             sortBy(
-              [(x) => (cfg.default_agent ? x.name === cfg.default_agent : x.name === "build"), "desc"],
+              [(x) => (cfg.default_agent ? x.name === cfg.default_agent : x.name === "project-manager"), "desc"],
+              [(x) => (!cfg.default_agent && x.name === "build"), "desc"],
               [(x) => x.name, "asc"],
             ),
           )
@@ -368,7 +369,11 @@ export const layer = Layer.effect(
             if (agent.hidden === true) throw new Error(`default agent "${c.default_agent}" is hidden`)
             return agent
           }
-          const visible = Object.values(agents).find((a) => a.mode !== "subagent" && a.hidden !== true)
+          const projectManager = agents["project-manager"]
+          const visible =
+            projectManager && projectManager.mode !== "subagent" && projectManager.hidden !== true
+              ? projectManager
+              : Object.values(agents).find((a) => a.mode !== "subagent" && a.hidden !== true)
           if (!visible) throw new Error("no primary visible agent found")
           return visible
         })

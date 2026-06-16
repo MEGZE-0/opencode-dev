@@ -81,6 +81,7 @@ import {
   drainPendingDeepLinks,
 } from "./layout/deep-links"
 import { parsePetInstallDeepLink } from "@/utils/pet"
+import { parseCodexNewPetDeepLink } from "@/utils/codex-pet"
 import { DialogInstallPet } from "@/components/dialog-install-pet"
 import { createInlineEditorController } from "./layout/inline-editor"
 import {
@@ -1387,9 +1388,9 @@ export default function Layout(props: ParentProps) {
     if (!server.isLocal()) return
 
     for (const url of urls) {
-      const pet = parsePetInstallDeepLink(url)
+      const pet = parsePetInstallDeepLink(url) ?? parseCodexNewPetDeepLink(url)
       if (!pet) continue
-      dialog.show(() => <DialogInstallPet pet={pet} />)
+      void dialog.show(() => <DialogInstallPet pet={pet} />)
     }
 
     for (const directory of collectOpenProjectDeepLinks(urls)) {

@@ -14,7 +14,7 @@ function copyServerAssets() {
       await fs.mkdir("./out/main/chunks", { recursive: true })
       await fs.copyFile(`${NEXUSFLOW_SERVER_DIST}/node.js`, "./out/main/chunks/nexusflow-server.js")
       for (const l of await fs.readdir(NEXUSFLOW_SERVER_DIST)) {
-        if (!l.endsWith('.wasm')) continue
+        if (!l.endsWith(".wasm")) continue
         await fs.writeFile(`./out/main/chunks/${l}`, await fs.readFile(`${NEXUSFLOW_SERVER_DIST}/${l}`))
       }
     },
@@ -57,7 +57,9 @@ export default defineConfig({
       {
         name: "nexusflow:node-pty-narrower",
         enforce: "pre",
-        resolveId(s) { if (s === "@lydell/node-pty") return nodePtyPkg }
+        resolveId(s) {
+          if (s === "@lydell/node-pty") return nodePtyPkg
+        },
       },
       {
         name: "nexusflow:clear-server-assets",
@@ -66,12 +68,14 @@ export default defineConfig({
             if (l !== "nexusflow-server.js" && !l.endsWith(".wasm")) continue
             await fs.rm(`./out/main/chunks/${l}`, { force: true })
           }
-        }
+        },
       },
       {
         name: "nexusflow:virtual-server-module",
         enforce: "pre",
-        resolveId(id) { if (id === "virtual:nexusflow-server") return NEXUSFLOW_SERVER_MODULE },
+        resolveId(id) {
+          if (id === "virtual:nexusflow-server") return NEXUSFLOW_SERVER_MODULE
+        },
         load(id) {
           if (id !== NEXUSFLOW_SERVER_MODULE) return
           return `
@@ -85,15 +89,15 @@ export const Server = server.Server
 `
         },
       },
-    ]
+    ],
   },
   preload: {
     build: {
       rollupOptions: {
         input: { index: "src/preload/index.ts" },
-        output: { format: "cjs", entryFileNames: "[name].js" }
-      }
-    }
+        output: { format: "cjs", entryFileNames: "[name].js" },
+      },
+    },
   },
   renderer: {
     esbuild: { jsx: "automatic", jsxImportSource: "solid-js" },
@@ -109,8 +113,8 @@ export const Server = server.Server
       sourcemap: true,
 
       rollupOptions: {
-        input: { main: "src/renderer/index.html", loading: "src/renderer/loading.html" }
-      }
-    }
-  }
+        input: { main: "src/renderer/index.html", loading: "src/renderer/loading.html", pet: "src/renderer/pet.html" },
+      },
+    },
+  },
 })

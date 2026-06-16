@@ -16,6 +16,7 @@ import type {
 } from "../preload/types"
 import { runDesktopMenuAction } from "./desktop-menu-actions"
 import { getStore } from "./store"
+import { registerPetWindowIpc } from "./pet-window"
 import { getPinchZoomEnabled, setPinchZoomEnabled, setTitlebar, updateTitlebar } from "./windows"
 
 const pickerFilters = (ext?: string[]) => {
@@ -48,6 +49,7 @@ type Deps = {
 }
 
 export function registerIpcHandlers(deps: Deps) {
+  registerPetWindowIpc()
   ipcMain.handle("kill-sidecar", () => deps.killSidecar())
   ipcMain.handle("await-initialization", (event: IpcMainInvokeEvent) => {
     const send = (step: InitStep) => event.sender.send("init-step", step)
@@ -248,7 +250,11 @@ async function desktopFetch(request: DesktopFetchRequest): Promise<DesktopFetchR
     statusText: response.statusText,
     headers: Array.from(response.headers.entries()),
     body:
-      request.method === "HEAD" || response.status === 101 || response.status === 204 || response.status === 205 || response.status === 304
+      request.method === "HEAD" ||
+      response.status === 101 ||
+      response.status === 204 ||
+      response.status === 205 ||
+      response.status === 304
         ? undefined
         : await response.arrayBuffer(),
   }

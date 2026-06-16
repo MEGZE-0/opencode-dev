@@ -1197,6 +1197,14 @@ export type Config = {
       subtask?: boolean
     }
   }
+  auto_triggers?: Array<{
+    [key: string]: unknown
+  }>
+  flows?: {
+    [key: string]: {
+      [key: string]: unknown
+    }
+  }
   skills?: {
     paths?: Array<string>
     urls?: Array<string>
@@ -4776,6 +4784,35 @@ export type FileReadResponses = {
 }
 
 export type FileReadResponse = FileReadResponses[keyof FileReadResponses]
+
+export type FileWriteData = {
+  body?: {
+    path: string
+    content: string
+  }
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/file/content"
+}
+
+export type FileWriteErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type FileWriteError = FileWriteErrors[keyof FileWriteErrors]
+
+export type FileWriteResponses = {
+  /**
+   * Success
+   */
+  200: unknown
+}
 
 export type FileStatusData = {
   body?: never

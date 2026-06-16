@@ -20,6 +20,8 @@ export type EditorTabsProps = {
   onChange?: (file: EditorFile) => void
   onSave?: (file: EditorFile) => Promise<void> | void
   onCommand?: (command: EditorCommand, path: string) => void
+  onCopyPath?: (path: string) => void
+  onCopyContent?: (file: EditorFile) => void
   onInlinePrompt?: (input: { path: string; selection: string; instruction: string }) => Promise<string> | string
   onTabSelect?: (path: string) => void
   onTabClose?: (path: string) => void
@@ -45,45 +47,62 @@ export function EditorTabs(props: EditorTabsProps) {
   let model: Monaco.editor.ITextModel | undefined
   let modelPath: string | undefined
 
+  function ensureEditor() {
+    const file = active()
+    if (!container || !file || !monaco || editor) return
+    modelPath = file.path
+    model = monaco.editor.createModel(file.content, file.language ?? languageFromPath(file.path))
+    editor = monaco.editor.create(container, {
+      model,
+      automaticLayout: true,
+      fontFamily: "JetBrainsMono Nerd Font Mono, Fira Code, monospace",
+      fontSize: 13,
+      minimap: { enabled: false },
+      theme: "vs-dark",
+    })
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK, () => {
+      setStore("inline", "open", true)
+      setStore("inline", "preview", "")
+    })
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, save)
+    editor.onDidChangeModelContent(() => {
+      const current = active()
+      const value = editor?.getValue()
+      if (!current || value === undefined) return
+      setStore(
+        "files",
+        (file) => file.path === current.path,
+        produce((file) => {
+          file.content = value
+          file.dirty = value !== props.files.find((item) => item.path === current.path)?.content
+        }),
+      )
+      props.onChange?.({ ...current, content: value, dirty: true })
+    })
+  }
+
   createEffect(() => {
-    setStore("files", props.files)
+    setStore(
+      "files",
+      props.files.map((file) => {
+        const existing = store.files.find((item) => item.path === file.path)
+        if (!existing?.dirty) return file
+        return existing
+      }),
+    )
     if (props.activePath) setStore("activePath", props.activePath)
   })
 
   onMount(() => {
     void import("monaco-editor").then((loaded) => {
       monaco = loaded
-      const file = active()
-      if (!container || !file) return
-      modelPath = file.path
-      model = loaded.editor.createModel(file.content, file.language ?? languageFromPath(file.path))
-      editor = loaded.editor.create(container, {
-        model,
-        automaticLayout: true,
-        fontFamily: "JetBrainsMono Nerd Font Mono, Fira Code, monospace",
-        fontSize: 13,
-        minimap: { enabled: false },
-        theme: "vs-dark",
-      })
-      editor.addCommand(loaded.KeyMod.CtrlCmd | loaded.KeyCode.KeyK, () => {
-        setStore("inline", "open", true)
-        setStore("inline", "preview", "")
-      })
-      editor.onDidChangeModelContent(() => {
-        const current = active()
-        const value = editor?.getValue()
-        if (!current || value === undefined) return
-        setStore(
-          "files",
-          (file) => file.path === current.path,
-          produce((file) => {
-            file.content = value
-            file.dirty = value !== props.files.find((item) => item.path === current.path)?.content
-          }),
-        )
-        props.onChange?.({ ...current, content: value, dirty: true })
-      })
+      ensureEditor()
     })
+  })
+
+  createEffect(() => {
+    active()
+    ensureEditor()
   })
 
   createEffect(() => {
@@ -94,6 +113,14 @@ export function EditorTabs(props: EditorTabsProps) {
     model?.dispose()
     model = monaco.editor.createModel(file.content, file.language ?? languageFromPath(file.path))
     editor.setModel(model)
+  })
+
+  createEffect(() => {
+    const file = active()
+    if (!file || !model || modelPath !== file.path) return
+    if (file.dirty) return
+    if (model.getValue() === file.content) return
+    model.setValue(file.content)
   })
 
   onCleanup(() => {
@@ -113,6 +140,18 @@ export function EditorTabs(props: EditorTabsProps) {
         }),
       )
     })
+  }
+
+  function copyPath(path: string) {
+    props.onCopyPath?.(path)
+    if (props.onCopyPath) return
+    void navigator.clipboard?.writeText(path)
+  }
+
+  function copyContent(file: EditorFile) {
+    props.onCopyContent?.(file)
+    if (props.onCopyContent) return
+    void navigator.clipboard?.writeText(file.content)
   }
 
   function selectedText() {
@@ -189,6 +228,16 @@ export function EditorTabs(props: EditorTabsProps) {
             aria-label="Open inline prompt"
             onClick={() => setStore("inline", "open", true)}
           />
+          <IconButton
+            type="button"
+            icon="copy"
+            variant="ghost"
+            aria-label="Copy active file content"
+            onClick={() => {
+              const file = active()
+              if (file) copyContent(file)
+            }}
+          />
           <IconButton type="button" icon="check" variant="ghost" aria-label="Save active file" onClick={save} />
         </div>
       </div>
@@ -238,6 +287,21 @@ export function EditorTabs(props: EditorTabsProps) {
             </Button>
             <Button type="button" size="small" variant="ghost" icon="branch" onClick={() => command("move")}>
               Move
+            </Button>
+            <Button type="button" size="small" variant="ghost" icon="copy" onClick={() => copyPath(menu().path)}>
+              Copy Path
+            </Button>
+            <Button
+              type="button"
+              size="small"
+              variant="ghost"
+              icon="copy"
+              onClick={() => {
+                const file = store.files.find((item) => item.path === menu().path)
+                if (file) copyContent(file)
+              }}
+            >
+              Copy Content
             </Button>
             <Button type="button" size="small" variant="ghost" icon="trash" onClick={() => command("delete")}>
               Delete

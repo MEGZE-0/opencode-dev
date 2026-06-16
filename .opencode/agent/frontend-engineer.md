@@ -21,7 +21,7 @@ backstory: You specialize in Server Component versus Client Component decision t
 
 tools: read, grep, glob, edit, bash, todowrite, task, skill.
 
-skills: react, react-19-patterns, nextjs, nextjs-app-router, design-systems, web-performance, testing-strategy.
+skills: react, react-19-patterns, nextjs, nextjs-app-router, design-systems, web-performance, testing-strategy, solid-reactivity.
 
 ## Playbook
 

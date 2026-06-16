@@ -207,6 +207,7 @@ export default function FileTree(props: {
   kinds?: ReadonlyMap<string, Kind>
   draggable?: boolean
   onFileClick?: (file: FileNode) => void
+  onDirectoryClick?: (dir: FileNode) => void
 
   _filter?: Filter
   _marks?: Set<string>
@@ -223,7 +224,23 @@ export default function FileTree(props: {
 
   const handleMenuAction = async (action: string, node: FileNode) => {
     try {
-      if (action === "new_file" || action === "new_folder") {
+      if (action === "open") {
+        if (node.type === "file") props.onFileClick?.(node)
+        else props.onDirectoryClick?.(node)
+      } else if (action === "copy_path") {
+        await navigator.clipboard.writeText(node.path)
+        showToast({ title: "Copied file path" })
+      } else if (action === "copy_content") {
+        if (node.type !== "file") return
+        const result = await sdk.client.file.read({ path: node.path })
+        const content = result.data?.content
+        if (typeof content !== "string") {
+          showToast({ title: "Cannot copy binary file", variant: "error" })
+          return
+        }
+        await navigator.clipboard.writeText(content)
+        showToast({ title: "Copied file content" })
+      } else if (action === "new_file" || action === "new_folder") {
         const type = action === "new_file" ? "file" : "directory"
         dialog.show(() => {
           let inputRef: HTMLInputElement | undefined
@@ -551,6 +568,7 @@ export default function FileTree(props: {
                             active={props.active}
                             draggable={props.draggable}
                             onFileClick={props.onFileClick}
+                            onDirectoryClick={props.onDirectoryClick}
                             _filter={filter()}
                             _marks={marks()}
                             _deeps={deeps()}
@@ -563,6 +581,8 @@ export default function FileTree(props: {
                   </ContextMenu.Trigger>
                   <ContextMenu.Portal>
                     <ContextMenu.Content class="w-48">
+                      <ContextMenu.Item onSelect={() => handleMenuAction('open', node)}>Open</ContextMenu.Item>
+                      <ContextMenu.Item onSelect={() => handleMenuAction('copy_path', node)}>Copy Path</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('new_file', node)}>New File</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('new_folder', node)}>New Folder</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('rename', node)}>Rename</ContextMenu.Item>
@@ -622,6 +642,9 @@ export default function FileTree(props: {
                   </ContextMenu.Trigger>
                   <ContextMenu.Portal>
                     <ContextMenu.Content class="w-48">
+                      <ContextMenu.Item onSelect={() => handleMenuAction('open', node)}>Open</ContextMenu.Item>
+                      <ContextMenu.Item onSelect={() => handleMenuAction('copy_path', node)}>Copy Path</ContextMenu.Item>
+                      <ContextMenu.Item onSelect={() => handleMenuAction('copy_content', node)}>Copy Content</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('new_file', node)}>New File</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('new_folder', node)}>New Folder</ContextMenu.Item>
                       <ContextMenu.Item onSelect={() => handleMenuAction('rename', node)}>Rename</ContextMenu.Item>

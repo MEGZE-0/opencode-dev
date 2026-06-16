@@ -1,4 +1,5 @@
 import type { DesktopMenuAction } from "@nexusflow/app/desktop-menu"
+import type { DesktopPetWindowAction, DesktopPetWindowState } from "@nexusflow/app"
 
 export type InitStep = { phase: "server_waiting" } | { phase: "sqlite_waiting" } | { phase: "done" }
 
@@ -109,4 +110,19 @@ export type ElectronAPI = {
   exportDebugLogs: () => Promise<string>
   recordFatalRendererError: (error: FatalRendererError) => Promise<void>
   desktopFetch: (request: DesktopFetchRequest) => Promise<DesktopFetchResponse>
+  syncPetWindow: (state: DesktopPetWindowState) => Promise<void>
+  getPetWindowState: () => Promise<DesktopPetWindowState | null>
+  onPetWindowState: (cb: (state: DesktopPetWindowState) => void) => () => void
+  onPetWindowAction: (cb: (action: DesktopPetWindowAction) => void) => () => void
+  showPetContextMenu: () => Promise<boolean>
+  getPetWindowBounds: () => Promise<{ x: number; y: number; width: number; height: number }>
+  getPetCursorPosition: () => Promise<{ x: number; y: number }>
+  setPetWindowPosition: (position: { x: number; y: number; commit?: boolean }) => Promise<{ x: number; y: number }>
+  setPetWindowPositionImmediate: (position: { x: number; y: number }) => void
+  movePetWindowBy: (delta: { x: number; y: number }) => Promise<{ x: number; y: number; hitEdge: boolean }>
+  setPetWindowScale: (input: {
+    scale: number
+  }) => Promise<{ x: number; y: number; width: number; height: number; scale: number }>
+  setPetIgnoreMouseEvents: (ignore: boolean) => void
+  sendPetWindowAction: (action: DesktopPetWindowAction) => void
 }

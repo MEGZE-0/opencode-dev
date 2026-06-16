@@ -1356,6 +1356,68 @@ function ToolFileAccordion(props: { path: string; actions?: JSX.Element; childre
   )
 }
 
+function LiveFilePreview(props: { content: string; mode?: "write" | "patch" }) {
+  const lines = createMemo(() => props.content.replace(/\r\n?/g, "\n").split("\n").slice(0, 120))
+  const [visible, setVisible] = createSignal(Math.min(10, lines().length))
+  let timer: ReturnType<typeof setInterval> | undefined
+
+  createEffect(() => {
+    clearInterval(timer)
+    setVisible(Math.min(10, lines().length))
+    timer = setInterval(() => {
+      setVisible((current) => {
+        if (current >= lines().length) {
+          clearInterval(timer)
+          timer = undefined
+          return current
+        }
+        return Math.min(lines().length, current + 3)
+      })
+    }, 95)
+  })
+
+  onCleanup(() => clearInterval(timer))
+
+  return (
+    <div data-component="live-file-preview" data-mode={props.mode ?? "write"}>
+      <div data-slot="live-file-preview-lines">
+        <For each={lines().slice(0, visible())}>
+          {(line) => {
+            const kind = createMemo(() => {
+              if (props.mode !== "patch") return "add"
+              if (line.startsWith("+") && !line.startsWith("+++")) return "add"
+              if (line.startsWith("-") && !line.startsWith("---")) return "delete"
+              if (line.startsWith("@@")) return "hunk"
+              return "context"
+            })
+            const text = createMemo(() => {
+              if (props.mode !== "patch") return line || " "
+              if ((kind() === "add" || kind() === "delete") && line.length > 0) return line.slice(1) || " "
+              return line || " "
+            })
+            return (
+              <div data-slot="live-file-preview-line" data-kind={kind()}>
+                <span data-slot="live-file-preview-prefix">
+                  <Switch>
+                    <Match when={kind() === "add"}>+</Match>
+                    <Match when={kind() === "delete"}>-</Match>
+                    <Match when={kind() === "hunk"}>@</Match>
+                    <Match when={true}>{props.mode === "patch" ? " " : ">"}</Match>
+                  </Switch>
+                </span>
+                <code>{text()}</code>
+              </div>
+            )
+          }}
+        </For>
+      </div>
+      <Show when={visible() < lines().length}>
+        <div data-slot="live-file-preview-more">{lines().length - visible()} more lines queued...</div>
+      </Show>
+    </div>
+  )
+}
+
 PART_MAPPING["tool"] = function ToolPartDisplay(props) {
   const data = useData()
   const i18n = useI18n()
@@ -1985,7 +2047,10 @@ ToolRegistry.register({
         <BasicTool
           {...props}
           icon="code-lines"
-          defer={props.deferContent !== false}
+          defaultOpen={pending() || props.defaultOpen}
+          forceOpen={pending()}
+          locked={pending()}
+          defer={!pending() && props.deferContent !== false}
           trigger={
             <div data-component="edit-trigger">
               <div data-slot="message-part-title-area">
@@ -1993,11 +2058,13 @@ ToolRegistry.register({
                   <span data-slot="message-part-title-text">
                     <TextShimmer text={i18n.t("ui.messagePart.title.edit")} active={pending()} />
                   </span>
-                  <Show when={!pending()}>
-                    <span data-slot="message-part-title-filename">{filename()}</span>
+                  <Show when={filename()}>
+                    <span data-slot="message-part-title-filename">
+                      <TextShimmer text={filename()} active={pending()} />
+                    </span>
                   </Show>
                 </div>
-                <Show when={!pending() && props.input.filePath?.includes("/")}>
+                <Show when={props.input.filePath?.includes("/")}>
                   <div data-slot="message-part-path">
                     <span data-slot="message-part-directory">{getDirectory(props.input.filePath!)}</span>
                   </div>
@@ -2015,7 +2082,16 @@ ToolRegistry.register({
             <ToolFileAccordion
               path={path()}
               actions={
-                <Show when={!pending() && props.metadata.filediff}>
+                <Show
+                  when={!pending() && props.metadata.filediff}
+                  fallback={
+                    <Show when={pending()}>
+                      <span data-slot="apply-patch-change" data-type="modified">
+                        Editing
+                      </span>
+                    </Show>
+                  }
+                >
                   <DiffChanges changes={props.metadata.filediff!} />
                 </Show>
               }
@@ -2041,12 +2117,20 @@ ToolRegistry.register({
     const path = createMemo(() => props.input.filePath || "")
     const filename = () => getFilename(props.input.filePath ?? "")
     const pending = () => props.status === "pending" || props.status === "running"
+    const contentLines = createMemo(() => {
+      const content = props.input.content
+      if (typeof content !== "string" || content.length === 0) return 0
+      return content.replace(/\r\n?/g, "\n").split("\n").length
+    })
     return (
       <div data-component="write-tool">
         <BasicTool
           {...props}
           icon="code-lines"
-          defer={props.deferContent !== false}
+          defaultOpen={pending() || contentLines() > 0 || props.defaultOpen}
+          forceOpen={pending() || contentLines() > 0}
+          locked={pending()}
+          defer={!pending() && props.deferContent !== false}
           trigger={
             <div data-component="write-trigger">
               <div data-slot="message-part-title-area">
@@ -2054,33 +2138,48 @@ ToolRegistry.register({
                   <span data-slot="message-part-title-text">
                     <TextShimmer text={i18n.t("ui.messagePart.title.write")} active={pending()} />
                   </span>
-                  <Show when={!pending()}>
-                    <span data-slot="message-part-title-filename">{filename()}</span>
+                  <Show when={filename()}>
+                    <span data-slot="message-part-title-filename">
+                      <TextShimmer text={filename()} active={pending()} />
+                    </span>
                   </Show>
                 </div>
-                <Show when={!pending() && props.input.filePath?.includes("/")}>
+                <Show when={props.input.filePath?.includes("/")}>
                   <div data-slot="message-part-path">
                     <span data-slot="message-part-directory">{getDirectory(props.input.filePath!)}</span>
                   </div>
                 </Show>
               </div>
-              <div data-slot="message-part-actions">{/* <DiffChanges diff={diff} /> */}</div>
+              <div data-slot="message-part-actions">
+                <Show when={contentLines() > 0}>
+                  <span data-slot="apply-patch-change" data-type="added">
+                    +{contentLines()}
+                  </span>
+                </Show>
+              </div>
             </div>
           }
         >
           <Show when={props.input.content && path()}>
             <ToolFileAccordion path={path()}>
               <div data-component="write-content">
-                <Dynamic
-                  component={fileComponent}
-                  mode="text"
-                  file={{
-                    name: props.input.filePath,
-                    contents: props.input.content,
-                    cacheKey: checksum(props.input.content),
-                  }}
-                  overflow="scroll"
-                />
+                <Show
+                  when={pending()}
+                  fallback={
+                    <Dynamic
+                      component={fileComponent}
+                      mode="text"
+                      file={{
+                        name: props.input.filePath,
+                        contents: props.input.content,
+                        cacheKey: checksum(props.input.content),
+                      }}
+                      overflow="scroll"
+                    />
+                  }
+                >
+                  <LiveFilePreview content={props.input.content} mode="write" />
+                </Show>
               </div>
             </ToolFileAccordion>
           </Show>
@@ -2119,6 +2218,11 @@ ToolRegistry.register({
       if (count === 0) return ""
       return `${count} ${i18n.t(count > 1 ? "ui.common.file.other" : "ui.common.file.one")}`
     })
+    const rawPatch = createMemo(() => {
+      const value = props.input.patch ?? props.input.diff ?? props.input.input
+      if (typeof value === "string") return value
+      return ""
+    })
 
     return (
       <Show
@@ -2128,96 +2232,104 @@ ToolRegistry.register({
             <BasicTool
               {...props}
               icon="code-lines"
-              defer={props.deferContent !== false}
+              defaultOpen={pending() || props.defaultOpen}
+              forceOpen={pending()}
+              locked={pending()}
+              defer={!pending() && props.deferContent !== false}
               trigger={{
                 title: i18n.t("ui.tool.patch"),
-                subtitle: subtitle(),
+                subtitle: subtitle() || (pending() ? "Applying changes" : ""),
               }}
             >
-              <Show when={files().length > 0}>
-                <Accordion
-                  multiple
-                  data-scope="apply-patch"
-                  style={{ "--sticky-accordion-offset": "calc(32px + var(--tool-content-gap))" }}
-                  value={expanded()}
-                  onChange={(value) => setExpanded(Array.isArray(value) ? value : value ? [value] : [])}
-                >
-                  <For each={files()}>
-                    {(file) => {
-                      const active = createMemo(() => expanded().includes(file.filePath))
-                      const [visible, setVisible] = createSignal(false)
+              <Switch>
+                <Match when={files().length > 0}>
+                  <Accordion
+                    multiple
+                    data-scope="apply-patch"
+                    style={{ "--sticky-accordion-offset": "calc(32px + var(--tool-content-gap))" }}
+                    value={expanded()}
+                    onChange={(value) => setExpanded(Array.isArray(value) ? value : value ? [value] : [])}
+                  >
+                    <For each={files()}>
+                      {(file) => {
+                        const active = createMemo(() => expanded().includes(file.filePath))
+                        const [visible, setVisible] = createSignal(false)
 
-                      createEffect(() => {
-                        if (!active()) {
-                          setVisible(false)
-                          return
-                        }
+                        createEffect(() => {
+                          if (!active()) {
+                            setVisible(false)
+                            return
+                          }
 
-                        requestAnimationFrame(() => {
-                          if (!active()) return
-                          setVisible(true)
+                          requestAnimationFrame(() => {
+                            if (!active()) return
+                            setVisible(true)
+                          })
                         })
-                      })
 
-                      return (
-                        <Accordion.Item value={file.filePath} data-type={file.type}>
-                          <StickyAccordionHeader>
-                            <Accordion.Trigger>
-                              <div data-slot="apply-patch-trigger-content">
-                                <div data-slot="apply-patch-file-info">
-                                  <FileIcon node={{ path: file.relativePath, type: "file" }} />
-                                  <div data-slot="apply-patch-file-name-container">
-                                    <Show when={file.relativePath.includes("/")}>
-                                      <span data-slot="apply-patch-directory">{`\u202A${getDirectory(file.relativePath)}\u202C`}</span>
-                                    </Show>
-                                    <span data-slot="apply-patch-filename">{getFilename(file.relativePath)}</span>
+                        return (
+                          <Accordion.Item value={file.filePath} data-type={file.type}>
+                            <StickyAccordionHeader>
+                              <Accordion.Trigger>
+                                <div data-slot="apply-patch-trigger-content">
+                                  <div data-slot="apply-patch-file-info">
+                                    <FileIcon node={{ path: file.relativePath, type: "file" }} />
+                                    <div data-slot="apply-patch-file-name-container">
+                                      <Show when={file.relativePath.includes("/")}>
+                                        <span data-slot="apply-patch-directory">{`\u202A${getDirectory(file.relativePath)}\u202C`}</span>
+                                      </Show>
+                                      <span data-slot="apply-patch-filename">{getFilename(file.relativePath)}</span>
+                                    </div>
+                                  </div>
+                                  <div data-slot="apply-patch-trigger-actions">
+                                    <Switch>
+                                      <Match when={file.type === "add"}>
+                                        <span data-slot="apply-patch-change" data-type="added">
+                                          {i18n.t("ui.patch.action.created")}
+                                        </span>
+                                      </Match>
+                                      <Match when={file.type === "delete"}>
+                                        <span data-slot="apply-patch-change" data-type="removed">
+                                          {i18n.t("ui.patch.action.deleted")}
+                                        </span>
+                                      </Match>
+                                      <Match when={file.type === "move"}>
+                                        <span data-slot="apply-patch-change" data-type="modified">
+                                          {i18n.t("ui.patch.action.moved")}
+                                        </span>
+                                      </Match>
+                                      <Match when={true}>
+                                        <DiffChanges changes={{ additions: file.additions, deletions: file.deletions }} />
+                                      </Match>
+                                    </Switch>
+                                    <Icon name="chevron-grabber-vertical" size="small" />
                                   </div>
                                 </div>
-                                <div data-slot="apply-patch-trigger-actions">
-                                  <Switch>
-                                    <Match when={file.type === "add"}>
-                                      <span data-slot="apply-patch-change" data-type="added">
-                                        {i18n.t("ui.patch.action.created")}
-                                      </span>
-                                    </Match>
-                                    <Match when={file.type === "delete"}>
-                                      <span data-slot="apply-patch-change" data-type="removed">
-                                        {i18n.t("ui.patch.action.deleted")}
-                                      </span>
-                                    </Match>
-                                    <Match when={file.type === "move"}>
-                                      <span data-slot="apply-patch-change" data-type="modified">
-                                        {i18n.t("ui.patch.action.moved")}
-                                      </span>
-                                    </Match>
-                                    <Match when={true}>
-                                      <DiffChanges changes={{ additions: file.additions, deletions: file.deletions }} />
-                                    </Match>
-                                  </Switch>
-                                  <Icon name="chevron-grabber-vertical" size="small" />
+                              </Accordion.Trigger>
+                            </StickyAccordionHeader>
+                            <Accordion.Content>
+                              <Show when={props.deferContent === false || visible()}>
+                                <div data-component="apply-patch-file-diff">
+                                  <Dynamic
+                                    component={fileComponent}
+                                    mode="diff"
+                                    virtualize={props.virtualizeDiff}
+                                    fileDiff={file.view.fileDiff}
+                                    hunkSeparators={file.view.fileDiff.isPartial ? "simple" : "line-info-basic"}
+                                  />
                                 </div>
-                              </div>
-                            </Accordion.Trigger>
-                          </StickyAccordionHeader>
-                          <Accordion.Content>
-                            <Show when={props.deferContent === false || visible()}>
-                              <div data-component="apply-patch-file-diff">
-                                <Dynamic
-                                  component={fileComponent}
-                                  mode="diff"
-                                  virtualize={props.virtualizeDiff}
-                                  fileDiff={file.view.fileDiff}
-                                  hunkSeparators={file.view.fileDiff.isPartial ? "simple" : "line-info-basic"}
-                                />
-                              </div>
-                            </Show>
-                          </Accordion.Content>
-                        </Accordion.Item>
-                      )
-                    }}
-                  </For>
-                </Accordion>
-              </Show>
+                              </Show>
+                            </Accordion.Content>
+                          </Accordion.Item>
+                        )
+                      }}
+                    </For>
+                  </Accordion>
+                </Match>
+                <Match when={pending() && rawPatch()}>
+                  <LiveFilePreview content={rawPatch()} mode="patch" />
+                </Match>
+              </Switch>
             </BasicTool>
           </div>
         }
@@ -2226,7 +2338,10 @@ ToolRegistry.register({
           <BasicTool
             {...props}
             icon="code-lines"
-            defer={props.deferContent !== false}
+            defaultOpen={pending() || props.defaultOpen}
+            forceOpen={pending()}
+            locked={pending()}
+            defer={!pending() && props.deferContent !== false}
             trigger={
               <div data-component="edit-trigger">
                 <div data-slot="message-part-title-area">
@@ -2234,11 +2349,13 @@ ToolRegistry.register({
                     <span data-slot="message-part-title-text">
                       <TextShimmer text={i18n.t("ui.tool.patch")} active={pending()} />
                     </span>
-                    <Show when={!pending()}>
-                      <span data-slot="message-part-title-filename">{getFilename(single()!.relativePath)}</span>
+                    <Show when={single()!.relativePath}>
+                      <span data-slot="message-part-title-filename">
+                        <TextShimmer text={getFilename(single()!.relativePath)} active={pending()} />
+                      </span>
                     </Show>
                   </div>
-                  <Show when={!pending() && single()!.relativePath.includes("/")}>
+                  <Show when={single()!.relativePath.includes("/")}>
                     <div data-slot="message-part-path">
                       <span data-slot="message-part-directory">{getDirectory(single()!.relativePath)}</span>
                     </div>

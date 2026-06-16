@@ -39,11 +39,17 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
       return yield* svc.read(ctx.query.path)
     })
 
+    const write = Effect.fn("FileHttpApi.write")(function* (ctx: { payload: { path: string; content: string } }) {
+      return yield* svc.write(ctx.payload).pipe(Effect.orDie)
+    })
+
     const status = Effect.fn("FileHttpApi.status")(function* () {
       return yield* svc.status()
     })
 
-    const create = Effect.fn("FileHttpApi.create")(function* (ctx: { payload: { path: string; type: "file" | "directory" } }) {
+    const create = Effect.fn("FileHttpApi.create")(function* (ctx: {
+      payload: { path: string; type: "file" | "directory" }
+    }) {
       return yield* svc.create(ctx.payload).pipe(Effect.orDie)
     })
 
@@ -61,6 +67,7 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
       .handle("findSymbol", findSymbol)
       .handle("list", list)
       .handle("content", content)
+      .handle("write", write)
       .handle("status", status)
       .handle("create", create)
       .handle("rename", rename)

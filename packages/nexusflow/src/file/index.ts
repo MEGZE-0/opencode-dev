@@ -316,6 +316,7 @@ export interface Interface {
   readonly init: () => Effect.Effect<void>
   readonly status: () => Effect.Effect<Info[]>
   readonly read: (file: string) => Effect.Effect<Content>
+  readonly write: (input: { path: string; content: string }) => Effect.Effect<void, unknown>
   readonly list: (dir?: string) => Effect.Effect<Node[]>
   readonly create: (input: { path: string; type: "file" | "directory" }) => Effect.Effect<void, unknown>
   readonly rename: (input: { oldPath: string; newPath: string }) => Effect.Effect<void, unknown>
@@ -570,6 +571,16 @@ export const layer = Layer.effect(
       return { type: "text" as const, content }
     })
 
+    const write: Interface["write"] = Effect.fn("File.write")(function* (input: { path: string; content: string }) {
+      const ctx = yield* InstanceState.context
+      const targetPath = path.join(ctx.directory, input.path)
+      if (!containsPath(targetPath, ctx)) {
+        return yield* Effect.fail(new Error("Path is outside project directory"))
+      }
+      yield* appFs.writeFileString(targetPath, input.content)
+      yield* scan()
+    })
+
     const list = Effect.fn("File.list")(function* (dir?: string) {
       const ctx = yield* InstanceState.context
       const exclude = [".git", ".DS_Store"]
@@ -679,7 +690,7 @@ export const layer = Layer.effect(
     })
 
     log.info("init")
-    return Service.of({ init, status, read, list, create, rename, remove, search })
+    return Service.of({ init, status, read, write, list, create, rename, remove, search })
   }),
 )
 

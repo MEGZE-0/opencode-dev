@@ -8,6 +8,7 @@ import {
   handleNotificationClick,
   loadLocaleDict,
   normalizeLocale,
+  type DesktopPetWindowState,
   type Locale,
   type Platform,
   PlatformProvider,
@@ -30,6 +31,15 @@ const root = document.getElementById("root")
 if (import.meta.env.DEV && !(root instanceof HTMLElement)) {
   throw new Error(t("error.dev.rootNotFound"))
 }
+
+const ignoredWindowError = (message: unknown) =>
+  typeof message === "string" && message.includes("ResizeObserver loop completed with undelivered notifications")
+
+window.addEventListener("error", (event) => {
+  if (!ignoredWindowError(event.message)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+})
 
 if (import.meta.env.VITE_SENTRY_DSN) {
   Sentry.init({
@@ -251,6 +261,10 @@ const createPlatform = (): Platform => {
 
     recordFatalRendererError: (error) => window.api.recordFatalRendererError(error),
 
+    syncPetWindow: (state) => window.api.syncPetWindow(plainPetWindowState(state)),
+
+    onPetWindowAction: (cb) => window.api.onPetWindowAction(cb),
+
     restart: async () => {
       await window.api.killSidecar().catch(() => undefined)
       window.api.relaunch()
@@ -434,3 +448,51 @@ render(() => {
     </PlatformProvider>
   )
 }, root!)
+
+function plainPetWindowState(state: DesktopPetWindowState): DesktopPetWindowState {
+  return {
+    enabled: state.enabled,
+    pet: {
+      ...(state.pet.kind ? { kind: state.pet.kind } : {}),
+      id: state.pet.id,
+      name: state.pet.name,
+      ...(state.pet.description ? { description: state.pet.description } : {}),
+      ...(state.pet.imageUrl ? { imageUrl: state.pet.imageUrl } : {}),
+      ...(state.pet.webpUrl ? { webpUrl: state.pet.webpUrl } : {}),
+      ...(state.pet.metadata ? { metadata: JSON.parse(JSON.stringify(state.pet.metadata)) } : {}),
+      ...(state.pet.accent ? { accent: state.pet.accent } : {}),
+      ...(state.pet.size ? { size: state.pet.size } : {}),
+    },
+    ...(state.availablePets
+      ? {
+          availablePets: state.availablePets.map((pet) => ({
+            ...(pet.kind ? { kind: pet.kind } : {}),
+            id: pet.id,
+            name: pet.name,
+            ...(pet.description ? { description: pet.description } : {}),
+            ...(pet.imageUrl ? { imageUrl: pet.imageUrl } : {}),
+            ...(pet.webpUrl ? { webpUrl: pet.webpUrl } : {}),
+            ...(pet.metadata ? { metadata: JSON.parse(JSON.stringify(pet.metadata)) } : {}),
+            ...(pet.accent ? { accent: pet.accent } : {}),
+            ...(pet.size ? { size: pet.size } : {}),
+          })),
+        }
+      : {}),
+    activity: state.activity,
+    motion: state.motion,
+    ...(state.detail ? { detail: state.detail } : {}),
+    ...(state.behavior
+      ? {
+          behavior: {
+            ...(state.behavior.movementEnabled !== undefined
+              ? { movementEnabled: state.behavior.movementEnabled }
+              : {}),
+            ...(state.behavior.interactionsEnabled !== undefined
+              ? { interactionsEnabled: state.behavior.interactionsEnabled }
+              : {}),
+            ...(state.behavior.freePosition !== undefined ? { freePosition: state.behavior.freePosition } : {}),
+          },
+        }
+      : {}),
+  }
+}

@@ -134,6 +134,7 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
         produce((draft) => {
           draft.loaded = true
           draft.loading = false
+          draft.saving = false
           draft.content = content
         }),
       )
@@ -192,6 +193,56 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
 
       inflight.set(key, promise)
       return promise
+    }
+
+    const save = (input: string, content: string) => {
+      const file = path.normalize(input)
+      if (!file) return Promise.resolve()
+
+      ensure(file)
+      setStore(
+        "file",
+        file,
+        produce((draft) => {
+          draft.saving = true
+          draft.error = undefined
+        }),
+      )
+
+      const next = {
+        type: "text" as const,
+        content,
+      }
+
+      return sdk.client.file
+        .write({ path: file, content })
+        .then(() => {
+          setLoaded(file, next)
+          touchFileContent(file, approxBytes(next))
+          evictContent(new Set([file]))
+          void tree.listDir(parentDir(file), { force: true })
+          showToast({
+            variant: "success",
+            title: "Saved",
+          })
+        })
+        .catch((e) => {
+          const message = errorMessage(e, language.t("error.chain.unknown"))
+          setStore(
+            "file",
+            file,
+            produce((draft) => {
+              draft.saving = false
+              draft.error = message
+            }),
+          )
+          showToast({
+            variant: "error",
+            title: "Failed to save file",
+            description: message,
+          })
+          throw e
+        })
     }
 
     const search = (query: string, dirs: "true" | "false") =>
@@ -267,6 +318,7 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
       },
       get,
       load,
+      save,
       scrollTop,
       scrollLeft,
       setScrollTop,
@@ -278,3 +330,10 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
     }
   },
 })
+
+function parentDir(file: string) {
+  const normalized = file.replaceAll("\\", "/")
+  const idx = normalized.lastIndexOf("/")
+  if (idx === -1) return ""
+  return normalized.slice(0, idx)
+}

@@ -171,7 +171,7 @@ export function createMainWindow() {
   })
 
   state.manage(win)
-  loadWindow(win, "index.html")
+  loadRendererWindow(win, "index.html")
   wireZoom(win)
 
   win.once("ready-to-show", () => {
@@ -211,7 +211,7 @@ export function createLoadingWindow() {
   allowRendererPermissions(win)
   wireWindowRecovery(win, "loading")
 
-  loadWindow(win, "loading.html")
+  loadRendererWindow(win, "loading.html")
 
   return win
 }
@@ -256,7 +256,7 @@ export function registerRendererProtocol() {
   })
 }
 
-function loadWindow(win: BrowserWindow, html: string) {
+export function loadRendererWindow(win: BrowserWindow, html: string) {
   const devUrl = process.env.ELECTRON_RENDERER_URL
   if (devUrl) {
     const url = new URL(html, devUrl)

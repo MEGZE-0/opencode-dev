@@ -61,7 +61,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const models = useModels()
 
     const id = createMemo(() => params.id || undefined)
-    const list = createMemo(() => sync.data.agent.filter((item) => !item.hidden))
+    const visible = createMemo(() => sync.data.agent.filter((item) => !item.hidden))
+    const list = createMemo(() => visible().filter((item) => item.mode !== "subagent"))
     const connected = createMemo(() => new Map(providers.connected().map((item) => [item.id, item])))
 
     const [saved, setSaved] = persisted(
@@ -105,7 +106,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const pickAgent = (name: string | undefined) => {
       const items = list()
       if (items.length === 0) return
-      return items.find((item) => item.name === name) ?? items[0]
+      return (
+        items.find((item) => item.name === name) ??
+        items.find((item) => item.name === "project-manager") ??
+        items.find((item) => item.name === "build") ??
+        items[0]
+      )
     }
 
     createEffect(() => {

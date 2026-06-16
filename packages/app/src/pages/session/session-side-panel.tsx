@@ -1,8 +1,9 @@
-import { For, Match, Show, Switch, createEffect, createMemo, onCleanup, type JSX } from "solid-js"
+import { For, Match, Show, Switch, createEffect, createMemo, onCleanup, onMount, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { createMediaQuery } from "@solid-primitives/media"
 import { Tabs } from "@nexusflow/ui/tabs"
 import { IconButton } from "@nexusflow/ui/icon-button"
+import { Button } from "@nexusflow/ui/button"
 import { TooltipKeybind } from "@nexusflow/ui/tooltip"
 import { ResizeHandle } from "@nexusflow/ui/resize-handle"
 import { Mark } from "@nexusflow/ui/logo"
@@ -11,6 +12,7 @@ import type { DragEvent } from "@thisbeyond/solid-dnd"
 import type { SnapshotFileDiff, VcsFileDiff } from "@nexusflow/sdk/v2"
 import { ConstrainDragYAxis, getDraggableId } from "@/utils/solid-dnd"
 import { useDialog } from "@nexusflow/ui/context/dialog"
+import { showToast } from "@nexusflow/ui/toast"
 
 import FileTree from "@/components/file-tree"
 import { SessionContextUsage } from "@/components/session-context-usage"
@@ -20,7 +22,6 @@ import { useCommand } from "@/context/command"
 import { useFile, type SelectedLineRange } from "@/context/file"
 import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
-import { usePlatform } from "@/context/platform"
 import { useSettings } from "@/context/settings"
 import { useSync } from "@/context/sync"
 import { createFileTabListSync } from "@/pages/session/file-tab-scroll"
@@ -28,11 +29,39 @@ import { FileTabContent } from "@/pages/session/file-tabs"
 import { createOpenSessionFileTab, createSessionTabs, getTabReorderIndex, type Sizing } from "@/pages/session/helpers"
 import { setSessionHandoff } from "@/pages/session/handoff"
 import { useSessionLayout } from "@/pages/session/session-layout"
+import { SessionWorkbenchPanel } from "@/pages/session/session-workbench-panel"
 
 type RenderDiff = (SnapshotFileDiff & { file: string }) | VcsFileDiff
 
 function renderDiff(value: SnapshotFileDiff | VcsFileDiff): value is RenderDiff {
   return typeof value.file === "string"
+}
+
+function escapeHtml(input: string) {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
+}
+
+function fileEditorMessage(input: unknown): input is {
+  source: "nexusflow-file-editor"
+  type: "save"
+  id: string
+  path: string
+  content: string
+} {
+  if (!input || typeof input !== "object") return false
+  const data = input as Record<string, unknown>
+  return (
+    data.source === "nexusflow-file-editor" &&
+    data.type === "save" &&
+    typeof data.id === "string" &&
+    typeof data.path === "string" &&
+    typeof data.content === "string"
+  )
 }
 
 export function SessionSidePanel(props: {
@@ -49,7 +78,6 @@ export function SessionSidePanel(props: {
   size: Sizing
 }) {
   const layout = useLayout()
-  const platform = usePlatform()
   const settings = useSettings()
   const sync = useSync()
   const file = useFile()
@@ -59,11 +87,10 @@ export function SessionSidePanel(props: {
   const { sessionKey, tabs, view, params } = useSessionLayout()
 
   const isDesktop = createMediaQuery("(min-width: 768px)")
-  const desktopV2 = () => platform.platform === "desktop" && settings.general.newLayoutDesigns()
-  const shown = createMemo(() => (desktopV2() ? settings.general.showFileTree() : true))
+  const shown = createMemo(() => true)
 
   const reviewOpen = createMemo(() => isDesktop() && view().reviewPanel.opened())
-  const fileOpen = createMemo(() => isDesktop() && shown() && layout.fileTree.opened())
+  const fileOpen = createMemo(() => isDesktop() && shown() && (layout.fileTree.opened() || reviewOpen()))
   const open = createMemo(() => reviewOpen() || fileOpen())
   const reviewTab = createMemo(() => isDesktop())
   const panelWidth = createMemo(() => {
@@ -148,6 +175,14 @@ export function SessionSidePanel(props: {
 
   const fileTreeTab = () => layout.fileTree.tab()
 
+  createEffect(() => {
+    if (!fileOpen()) return
+    if (!props.diffsReady()) return
+    if (props.reviewCount() > 0) return
+    if (fileTreeTab() !== "changes") return
+    layout.fileTree.setTab("all")
+  })
+
   const setFileTreeTabValue = (value: string) => {
     if (value !== "changes" && value !== "all") return
     layout.fileTree.setTab(value)
@@ -156,6 +191,115 @@ export function SessionSidePanel(props: {
   const showAllFiles = () => {
     if (fileTreeTab() !== "changes") return
     layout.fileTree.setTab("all")
+  }
+
+  const openFileInEditor = (path: string) => {
+    openTab(file.tab(path))
+  }
+
+  const openFileInWindow = async (path: string) => {
+    await file.load(path)
+    const content = file.get(path)?.content?.content ?? ""
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const win = window.open("", `nexusflow-file-${id}`, "popup=yes,width=1040,height=760,resizable=yes,scrollbars=no")
+    if (!win) {
+      showToast({ variant: "error", title: "Could not open file window", description: "Popup was blocked." })
+      return
+    }
+    win.document.open()
+    win.document.write(`<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(path)}</title>
+          <style>
+            html, body { width: 100%; height: 100%; margin: 0; background: #0f1115; color: #f4f4f5; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+            body { display: flex; flex-direction: column; overflow: hidden; }
+            header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #27272a; background: #18181b; }
+            .path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+            .hint { color: #a1a1aa; font-size: 12px; }
+            button { border: 1px solid #3f3f46; border-radius: 7px; background: #27272a; color: #f4f4f5; padding: 6px 10px; font-weight: 650; cursor: pointer; }
+            button:hover { background: #3f3f46; }
+            textarea { flex: 1; width: 100%; resize: none; box-sizing: border-box; border: 0; outline: none; padding: 16px; background: #0f1115; color: #f4f4f5; font: 13px/1.55 "JetBrainsMono Nerd Font Mono", "Fira Code", Consolas, monospace; tab-size: 2; white-space: pre; }
+            footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid #27272a; background: #18181b; color: #a1a1aa; font-size: 12px; }
+          </style>
+        </head>
+        <body>
+          <header>
+            <div class="path">${escapeHtml(path)}</div>
+            <div class="hint">Ctrl+S save, Ctrl+C copy selection</div>
+            <button id="copy">Copy all</button>
+            <button id="save">Save</button>
+          </header>
+          <textarea id="editor" spellcheck="false">${escapeHtml(content)}</textarea>
+          <footer>
+            <span id="status">Ready</span>
+            <span>NexusFlow file editor</span>
+          </footer>
+          <script>
+            const editor = document.getElementById("editor")
+            const status = document.getElementById("status")
+            const save = () => {
+              status.textContent = "Saving..."
+              window.opener?.postMessage({
+                source: "nexusflow-file-editor",
+                type: "save",
+                id: ${JSON.stringify(id)},
+                path: ${JSON.stringify(path)},
+                content: editor.value,
+              }, "*")
+            }
+            document.getElementById("save").addEventListener("click", save)
+            document.getElementById("copy").addEventListener("click", async () => {
+              await navigator.clipboard.writeText(editor.value)
+              status.textContent = "Copied full file"
+            })
+            window.addEventListener("message", (event) => {
+              const data = event.data
+              if (!data || data.source !== "nexusflow-file-editor" || data.id !== ${JSON.stringify(id)}) return
+              status.textContent = data.type === "saved" ? "Saved" : data.message || "Save failed"
+            })
+            window.addEventListener("keydown", (event) => {
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                event.preventDefault()
+                save()
+              }
+            })
+            editor.focus()
+          </script>
+        </body>
+      </html>`)
+    win.document.close()
+  }
+
+  onMount(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (!fileEditorMessage(event.data)) return
+      const source = event.source as WindowProxy | null
+      void file
+        .save(event.data.path, event.data.content)
+        .then(() => source?.postMessage({ source: "nexusflow-file-editor", type: "saved", id: event.data.id }, "*"))
+        .catch((error) => {
+          const message = error instanceof Error ? error.message : "Save failed"
+          source?.postMessage({ source: "nexusflow-file-editor", type: "error", id: event.data.id, message }, "*")
+        })
+    }
+    window.addEventListener("message", onMessage)
+    onCleanup(() => window.removeEventListener("message", onMessage))
+  })
+
+  const openChangedFiles = () => {
+    const paths = diffFiles()
+    if (paths.length === 0) return
+    openReviewPanel()
+    layout.fileTree.open()
+    layout.fileTree.setTab("changes")
+    for (const path of paths) {
+      const tab = file.tab(path)
+      tabs().open(tab)
+      void file.load(path)
+    }
+    tabs().setActive(file.tab(paths[0]!))
   }
 
   const [store, setStore] = createStore({
@@ -346,13 +490,28 @@ export function SessionSidePanel(props: {
                               .map((t) => {
                                 const p = file.pathFromTab(t)
                                 if (!p) return null
-                                return { path: p, content: file.get(p)?.content?.content || "", dirty: false }
+                                const state = file.get(p)
+                                return {
+                                  path: p,
+                                  content: state?.content?.content || "",
+                                  dirty: state?.saving ?? false,
+                                }
                               })
                               .filter(Boolean) as EditorFile[]
                           }
                           activePath={activeFileTab() ? file.pathFromTab(activeFileTab()!) : undefined}
                           onSave={async (f) => {
-                            // save file
+                            await file.save(f.path, f.content)
+                          }}
+                          onCopyPath={(path) => {
+                            void navigator.clipboard.writeText(path).then(() => {
+                              showToast({ title: "Copied file path" })
+                            })
+                          }}
+                          onCopyContent={(editorFile) => {
+                            void navigator.clipboard.writeText(editorFile.content).then(() => {
+                              showToast({ title: "Copied file content" })
+                            })
                           }}
                           onTabSelect={(path) => {
                             tabs().setActive(file.tab(path))
@@ -404,6 +563,18 @@ export function SessionSidePanel(props: {
                     class="h-full"
                     data-scope="filetree"
                   >
+                    <SessionWorkbenchPanel
+                      sessionID={() => params.id}
+                      diffs={props.diffs}
+                      reviewCount={props.reviewCount}
+                      diffsReady={props.diffsReady}
+                      openReviewPanel={openReviewPanel}
+                      openChangedFiles={openChangedFiles}
+                      openAllFiles={() => {
+                        layout.fileTree.open()
+                        layout.fileTree.setTab("all")
+                      }}
+                    />
                     <Tabs.List>
                       <Tabs.Trigger value="changes" class="flex-1" classes={{ button: "w-full" }}>
                         {props.reviewCount()}{" "}
@@ -427,14 +598,38 @@ export function SessionSidePanel(props: {
                               </div>
                             }
                           >
+                            <div class="sticky top-0 z-10 flex items-center gap-2 bg-background-stronger py-2">
+                              <Button
+                                type="button"
+                                size="small"
+                                variant="ghost"
+                                icon="code"
+                                class="flex-1 justify-center"
+                                onClick={openChangedFiles}
+                              >
+                                Open changed files
+                              </Button>
+                              <Button
+                                type="button"
+                                size="small"
+                                variant="ghost"
+                                icon="review"
+                                onClick={openReviewPanel}
+                              >
+                                Review
+                              </Button>
+                            </div>
                             <FileTree
                               path=""
-                              class="pt-3"
+                              class="pb-3"
                               allowed={diffFiles()}
                               kinds={kinds()}
                               draggable={false}
                               active={props.activeDiff}
-                              onFileClick={(node) => props.focusReviewDiff(node.path)}
+                              onFileClick={(node) => {
+                                openFileInEditor(node.path)
+                                void openFileInWindow(node.path)
+                              }}
                             />
                           </Show>
                         </Match>
@@ -449,7 +644,10 @@ export function SessionSidePanel(props: {
                             class="pt-3"
                             modified={diffFiles()}
                             kinds={kinds()}
-                            onFileClick={(node) => openTab(file.tab(node.path))}
+                            onFileClick={(node) => {
+                              openTab(file.tab(node.path))
+                              void openFileInWindow(node.path)
+                            }}
                           />
                         </Match>
                       </Switch>

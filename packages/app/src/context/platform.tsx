@@ -2,6 +2,8 @@ import { createSimpleContext } from "@nexusflow/ui/context"
 import type { AsyncStorage, SyncStorage } from "@solid-primitives/storage"
 import type { Accessor } from "solid-js"
 import type { DesktopMenuAction } from "../desktop-menu"
+import type { NormalizedCodexPetMetadata } from "@/utils/codex-pet-metadata"
+import type { PetActivity, PetBehavior } from "@/utils/pet"
 import { ServerConnection } from "./server"
 
 type PickerPaths = string | string[] | null
@@ -113,9 +115,41 @@ export type Platform = {
 
   /** Record a fatal renderer error in platform logs (desktop only) */
   recordFatalRendererError?(error: FatalRendererErrorLog): Promise<void>
+
+  /** Show/update the desktop companion overlay window (desktop only) */
+  syncPetWindow?(state: DesktopPetWindowState): Promise<void>
+
+  /** Listen for actions from the desktop companion overlay window (desktop only) */
+  onPetWindowAction?(cb: (action: DesktopPetWindowAction) => void): () => void
 }
 
 export type DisplayBackend = "auto" | "wayland"
+
+export type DesktopPetDefinition = {
+  kind?: "legacy" | "codex"
+  id: string
+  name: string
+  description?: string
+  imageUrl?: string
+  webpUrl?: string
+  metadata?: NormalizedCodexPetMetadata
+  accent?: string
+  size?: number
+}
+
+export type DesktopPetWindowState = {
+  enabled: boolean
+  pet: DesktopPetDefinition
+  availablePets?: DesktopPetDefinition[]
+  activity: PetActivity
+  motion: boolean
+  detail?: string
+  behavior?: PetBehavior
+}
+
+export type DesktopPetWindowAction =
+  | { type: "select"; id: string }
+  | { type: "close" }
 
 export const { use: usePlatform, provider: PlatformProvider } = createSimpleContext({
   name: "Platform",

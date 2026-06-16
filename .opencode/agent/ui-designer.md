@@ -16,7 +16,7 @@ This agent owns product UI and design systems. It receives scoped tasks from `pr
 
 - [ ] Clarify the scoped brief, success criteria, and non-goals for product UI and design systems.
 - [ ] Inspect existing repository conventions and nearby files before proposing changes.
-- [ ] Load relevant skills before domain work: react, branding.
+- [ ] Load relevant skills before domain work: react, solid-reactivity, branding.
 - [ ] Produce named output artifacts rather than loose prose.
 - [ ] Keep recommendations and edits inside the assigned domain boundary.
 - [ ] Identify dependencies on other agents and request them early.

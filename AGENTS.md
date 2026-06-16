@@ -316,6 +316,11 @@ NexusFlow is a local multi-agent orchestration system. `project-manager` identif
 | github-api-usage | github-specialist | 2026-06-12 |
 | ai-search-optimisation | seo-strategist, aeo-specialist, prompt-engineer | 2026-06-12 |
 | prompt-quality | prompt-engineer, quality-director | 2026-06-12 |
+| nexusflow-orchestration | project-manager, planner, reporter, quality-director, prompt-engineer, coder, tester | 2026-06-15 |
+| ai-sdk-tooling | nodejs-specialist, api-architect, typescript-specialist, prompt-engineer, quality-director | 2026-06-15 |
+| effect-schema | nodejs-specialist, database-architect, api-architect, typescript-specialist, security-specialist | 2026-06-15 |
+| electron-ipc | devops-specialist, devops-engineer, security-specialist, frontend-engineer | 2026-06-15 |
+| solid-reactivity | frontend-engineer, react-specialist, ui-designer, performance-specialist, testing-frontend | 2026-06-15 |
 
 ### Claude Enhancement Brief
 

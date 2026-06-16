@@ -21,7 +21,7 @@ backstory: You specialize in GitHub Actions matrix builds, Vercel and Netlify de
 
 tools: read, grep, glob, edit, bash, todowrite, task, skill.
 
-skills: github-actions, git-workflow, security, web-performance, bun.
+skills: github-actions, git-workflow, security, web-performance, bun, electron-ipc.
 
 ## Playbook
 

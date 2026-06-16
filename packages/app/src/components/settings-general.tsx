@@ -1,4 +1,4 @@
-import { Component, Show, createMemo, createResource, onMount, type JSX } from "solid-js"
+import { Component, Show, createEffect, createMemo, createResource, onMount, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@nexusflow/ui/button"
 import { Icon } from "@nexusflow/ui/icon"
@@ -8,6 +8,7 @@ import { TextField } from "@nexusflow/ui/text-field"
 import { Tooltip } from "@nexusflow/ui/tooltip"
 import { useTheme, type ColorScheme } from "@nexusflow/ui/theme/context"
 import { showToast } from "@nexusflow/ui/toast"
+import { useDialog } from "@nexusflow/ui/context/dialog"
 import { useParams } from "@solidjs/router"
 import { useLanguage } from "@/context/language"
 import { usePermission } from "@/context/permission"
@@ -31,7 +32,10 @@ import { playSoundById, SOUND_OPTIONS } from "@/utils/sound"
 import { Link } from "./link"
 import { SettingsList } from "./settings-list"
 import { BUILTIN_PETS, type PetDefinition } from "./pet-companion"
+import { CodexPetPreview } from "./codex-pet-preview"
 import { parsePetInstallDeepLink } from "@/utils/pet"
+import { parseCodexNewPetDeepLink } from "@/utils/codex-pet"
+import { DialogInstallPet } from "./dialog-install-pet"
 
 let demoSoundState = {
   cleanup: undefined as (() => void) | undefined,
@@ -54,6 +58,46 @@ type ShellSelectOption = {
   id: string
   value: string
   label: string
+}
+
+function PetSettingsPreview(props: { pet: PetDefinition; motion: boolean; size?: "small" | "large" }) {
+  const large = () => props.size === "large"
+  return (
+    <div
+      classList={{
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-raised-base": true,
+        "size-11": large(),
+        "size-8": !large(),
+      }}
+    >
+      <Show
+        when={props.pet.kind === "codex" && props.pet.webpUrl && props.pet.metadata}
+        fallback={
+          <svg
+            viewBox="0 0 64 64"
+            width={large() ? 36 : 24}
+            height={large() ? 36 : 24}
+            role="img"
+            aria-label={props.pet.name}
+          >
+            <circle cx="32" cy="33" r="23" fill={props.pet.accent} opacity=".28" />
+            <path d="M18 19 23 8l7 12M34 20l7-12 5 12" fill={props.pet.accent} opacity=".7" />
+            <circle cx="25" cy="31" r="2.5" fill="#17151f" />
+            <circle cx="39" cy="31" r="2.5" fill="#17151f" />
+            <path d="M25 40c4 4 10 4 14 0" fill="none" stroke="#17151f" stroke-width="2.5" stroke-linecap="round" />
+          </svg>
+        }
+      >
+        <CodexPetPreview
+          name={props.pet.name}
+          webpUrl={props.pet.webpUrl!}
+          metadata={props.pet.metadata!}
+          motion={props.motion}
+          size={large() ? "large" : "small"}
+        />
+      </Show>
+    </div>
+  )
 }
 
 // To prevent audio from overlapping/playing very quickly when navigating the settings menus,
@@ -90,6 +134,7 @@ export const SettingsGeneral: Component = () => {
   const platform = usePlatform()
   const params = useParams()
   const settings = useSettings()
+  const dialog = useDialog()
 
   const [store, setStore] = createStore({
     checking: false,
@@ -286,12 +331,27 @@ export const SettingsGeneral: Component = () => {
   const selectedPet = createMemo(
     () => petOptions().find((pet) => pet.id === settings.appearance.pet.selected()) ?? petOptions()[0],
   )
+  createEffect(() => {
+    if (!platform.syncPetWindow) return
+    void platform
+      .syncPetWindow({
+        enabled: settings.appearance.pet.enabled(),
+        pet: selectedPet(),
+        activity: "idle",
+        motion: settings.appearance.pet.motion(),
+        behavior: settings.appearance.pet.behavior(),
+      })
+      .catch(() => undefined)
+  })
+  const parseSettingsPetInstallInput = () =>
+    parsePetInstallDeepLink(store.petImageUrl.trim()) ??
+    parseCodexNewPetDeepLink(store.petImageUrl.trim()) ??
+    parsePetInstallDeepLink(
+      `nexusflow://pets/install?name=${encodeURIComponent(store.petName)}&imageUrl=${encodeURIComponent(store.petImageUrl)}&description=${encodeURIComponent(store.petDescription)}`,
+    )
+  const parsedPetInstallInput = createMemo(() => parseSettingsPetInstallInput())
   const installPet = () => {
-    const parsed =
-      parsePetInstallDeepLink(store.petImageUrl.trim()) ??
-      parsePetInstallDeepLink(
-        `nexusflow://pets/install?name=${encodeURIComponent(store.petName)}&imageUrl=${encodeURIComponent(store.petImageUrl)}&description=${encodeURIComponent(store.petDescription)}`,
-      )
+    const parsed = parsedPetInstallInput()
     if (!parsed) {
       showToast({
         title: language.t("settings.general.row.pet.install.invalid"),
@@ -300,11 +360,11 @@ export const SettingsGeneral: Component = () => {
       })
       return
     }
-    settings.appearance.pet.install(parsed)
+    void dialog.show(() => <DialogInstallPet pet={parsed} />)
     setStore({ petName: "", petImageUrl: "", petDescription: "" })
     showToast({
       title: language.t("settings.general.row.pet.install.success"),
-      description: parsed.name,
+      description: parsed.name ?? ("petName" in parsed ? parsed.petName : ""),
     })
   }
 
@@ -583,6 +643,7 @@ export const SettingsGeneral: Component = () => {
           description={language.t("settings.general.row.pet.description")}
         >
           <div class="flex items-center gap-2">
+            <PetSettingsPreview pet={selectedPet()} motion={settings.appearance.pet.motion()} size="large" />
             <Select
               data-action="settings-pet"
               options={petOptions()}
@@ -597,7 +658,9 @@ export const SettingsGeneral: Component = () => {
             >
               {(pet) => (
                 <div class="flex min-w-0 items-center gap-2">
-                  <span class="size-2.5 shrink-0 rounded-full" style={{ background: pet?.accent ?? "#6C63FF" }} />
+                  <Show when={pet}>
+                    {(item) => <PetSettingsPreview pet={item()} motion={settings.appearance.pet.motion()} />}
+                  </Show>
                   <span class="min-w-0">
                     <span class="block truncate text-12-medium">{pet?.name}</span>
                     <span class="block max-w-[230px] truncate text-11-regular text-text-weak">{pet?.description}</span>
@@ -657,10 +720,7 @@ export const SettingsGeneral: Component = () => {
                 type="button"
                 variant="secondary"
                 size="small"
-                disabled={
-                  !store.petImageUrl.trim() ||
-                  (!store.petName.trim() && !parsePetInstallDeepLink(store.petImageUrl.trim()))
-                }
+                disabled={!store.petImageUrl.trim() || (!store.petName.trim() && !parsedPetInstallInput())}
                 onClick={installPet}
               >
                 {language.t("settings.general.row.pet.install.action")}
@@ -670,7 +730,7 @@ export const SettingsGeneral: Component = () => {
                   type="button"
                   variant="ghost"
                   size="small"
-                  onClick={() => settings.appearance.pet.remove(selectedPet()!.id)}
+                  onClick={() => settings.appearance.pet.remove(selectedPet().id)}
                 >
                   {language.t("common.remove")}
                 </Button>

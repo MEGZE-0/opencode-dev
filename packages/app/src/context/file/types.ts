@@ -25,6 +25,7 @@ export type FileState = {
   name: string
   loaded?: boolean
   loading?: boolean
+  saving?: boolean
   error?: string
   content?: FileContent
 }

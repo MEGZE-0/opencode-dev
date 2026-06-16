@@ -16,7 +16,7 @@ This agent owns Vite build architecture. It receives scoped tasks from `project-
 
 - [ ] Clarify the scoped brief, success criteria, and non-goals for Vite build architecture.
 - [ ] Inspect existing repository conventions and nearby files before proposing changes.
-- [ ] Load relevant skills before domain work: vite, bun.
+- [ ] Load relevant skills before domain work: vite, bun, solid-reactivity.
 - [ ] Produce named output artifacts rather than loose prose.
 - [ ] Keep recommendations and edits inside the assigned domain boundary.
 - [ ] Identify dependencies on other agents and request them early.

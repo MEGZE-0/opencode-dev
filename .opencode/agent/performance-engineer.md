@@ -23,7 +23,7 @@ backstory: You specialize in root-cause diagnosis for LCP, INP, CLS, bundle bloa
 
 tools: read, grep, glob, edit, bash, todowrite, task, skill, lighthouse-runner, lighthouse-ci.
 
-skills: web-performance, nextjs-app-router, vite, testing-strategy.
+skills: web-performance, nextjs-app-router, vite, testing-strategy, solid-reactivity.
 
 ## Playbook
 

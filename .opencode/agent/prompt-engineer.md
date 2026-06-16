@@ -21,7 +21,7 @@ backstory: You design prompts as operational specifications, not motivational pr
 
 tools: read, grep, glob, edit, bash, todowrite, task, skill.
 
-skills: prompt-quality, ai-search-optimisation, testing-strategy, security.
+skills: prompt-quality, ai-search-optimisation, testing-strategy, security, nexusflow-orchestration, ai-sdk-tooling, effect-schema.
 
 ## Playbook
 

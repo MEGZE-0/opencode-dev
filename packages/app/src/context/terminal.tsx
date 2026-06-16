@@ -38,6 +38,14 @@ function numberFromTitle(title: string) {
   return titleNumber(title, MAX_TERMINAL_SESSIONS)
 }
 
+function terminalNotFound(error: unknown) {
+  if (error instanceof Error && error.message.includes("PTY session not found")) return true
+  if (!record(error)) return false
+  const data = record(error.data) ? error.data : undefined
+  const message = text(error.message) ?? text(data?.message) ?? String(error)
+  return message.includes("PTY session not found")
+}
+
 function pty(value: unknown): LocalPTY | undefined {
   if (!record(value)) return
 
@@ -216,6 +224,7 @@ function createWorkspaceTerminalSession(
   const update = (client: ReturnType<typeof useSDK>["client"], pty: Partial<LocalPTY> & { id: string }) => {
     const index = store.all.findIndex((x) => x.id === pty.id)
     const previous = index >= 0 ? store.all[index] : undefined
+    if (!previous) return
     if (index >= 0) {
       setStore("all", index, (item) => ({ ...item, ...pty }))
     }
@@ -226,6 +235,10 @@ function createWorkspaceTerminalSession(
         size: pty.cols && pty.rows ? { rows: pty.rows, cols: pty.cols } : undefined,
       })
       .catch((error: unknown) => {
+        if (terminalNotFound(error)) {
+          removeExited(pty.id)
+          return
+        }
         if (previous) {
           const currentIndex = store.all.findIndex((item) => item.id === pty.id)
           if (currentIndex >= 0) setStore("all", currentIndex, previous)

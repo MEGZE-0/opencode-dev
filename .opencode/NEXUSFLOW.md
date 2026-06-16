@@ -78,10 +78,22 @@ Final unified deliverable
 ## Debugging Parallel Flows
 
 1. Check `task_plan.md` for assigned task IDs, dependencies, and expected artifacts.
-2. Identify which agent failed by matching the missing artifact or `[PENDING]` marker.
-3. Retry only the failed specialist with the original scoped prompt plus the missing output contract.
-4. If two agents conflict, send both outputs to `reporter` with a conflict-resolution directive.
-5. If a tool failed, import the module directly and check credential/env output before rerunning the full flow.
+2. Check the session logs for raw background task failures, especially `route [domain]` summaries.
+3. Identify which agent failed by matching the missing artifact or `[PENDING]` marker.
+4. Retry only the failed specialist with the original scoped prompt plus the missing output contract.
+5. If two agents conflict, send both outputs to `reporter` with a conflict-resolution directive.
+6. If a tool failed, import the module directly and check credential/env output before rerunning the full flow.
+7. If background subagents are disabled, keep routed specialists foreground so the parent waits for their results.
+
+## Core Skill Map
+
+| Skill | Use For | Primary Agents |
+|---|---|---|
+| `nexusflow-orchestration` | project-manager routing, subagents, background jobs, parallel plans | project-manager, planner, reporter, quality-director, prompt-engineer |
+| `ai-sdk-tooling` | tool schemas, tool calling, streaming/model loops, structured output | nodejs-specialist, api-architect, typescript-specialist, prompt-engineer |
+| `effect-schema` | unknown JSON, config, persisted data, tool input validation | nodejs-specialist, database-architect, api-architect, security-specialist |
+| `electron-ipc` | desktop main/preload/renderer IPC, windows, pet overlays, file dialogs | devops-specialist, devops-engineer, security-specialist |
+| `solid-reactivity` | Solid UI state, memos/effects, cleanup, pointer layers, resize observers | frontend-engineer, react-specialist, ui-designer, testing-frontend |
 
 ## Performance Tuning
 

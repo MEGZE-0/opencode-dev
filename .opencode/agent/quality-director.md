@@ -20,7 +20,7 @@ backstory: You review specialist output against rubrics in `.opencode/rubrics/`,
 
 tools: read, grep, glob, bash, todowrite, task, skill.
 
-skills: testing-strategy, prompt-quality, security, git-workflow.
+skills: testing-strategy, prompt-quality, security, git-workflow, nexusflow-orchestration, ai-sdk-tooling, effect-schema.
 
 ## Playbook
 

@@ -490,6 +490,21 @@ export default function Page() {
   }
   const reviewCount = () => reviewDiffs().length
   const hasReview = () => reviewCount() > 0
+  const reviewLineCounts = createMemo(() =>
+    reviewDiffs().reduce(
+      (acc, diff) => ({
+        additions: acc.additions + diff.additions,
+        deletions: acc.deletions + diff.deletions,
+      }),
+      { additions: 0, deletions: 0 },
+    ),
+  )
+  const reviewFilePreview = createMemo(() =>
+    reviewDiffs()
+      .map((diff) => diff.file)
+      .filter((file): file is string => typeof file === "string" && file.length > 0)
+      .slice(0, 4),
+  )
   const reviewReady = () => {
     if (store.changes === "git" || store.changes === "branch") return !vcsQuery.isPending
     return true
@@ -1414,7 +1429,9 @@ export default function Page() {
   const queueEnabled = createMemo(() => {
     const id = params.id
     if (!id) return false
-    return settings.general.followup() === "queue" && busy(id) && !composer.blocked() && !isChildSession()
+    if (isChildSession()) return false
+    if (composer.blocked()) return true
+    return settings.general.followup() === "queue" && busy(id)
   })
 
   const followupText = (item: FollowupDraft) => {
@@ -1706,6 +1723,43 @@ export default function Page() {
     />
   )
 
+  const composerReviewSummary = () => (
+    <Show when={params.id && hasReview()}>
+      <div class="mx-auto mb-1 w-full max-w-4xl px-4">
+        <button
+          type="button"
+          class="flex min-h-10 w-full items-center gap-3 rounded-t-xl border border-border-weaker bg-background-base px-4 py-2 text-left shadow-sm hover:bg-background-weak"
+          onClick={() => {
+            if (!isDesktop()) {
+              setStore("mobileTab", "changes")
+              return
+            }
+            openReviewPanel()
+          }}
+        >
+          <div class="flex shrink-0 items-baseline gap-2 text-13-regular text-text-base">
+            <span>
+              {reviewCount()} file{reviewCount() === 1 ? "" : "s"} changed
+            </span>
+            <span class="font-medium" style={{ color: "var(--text-diff-add-base)" }}>
+              +{reviewLineCounts().additions}
+            </span>
+            <span class="font-medium" style={{ color: "var(--text-diff-delete-base)" }}>
+              -{reviewLineCounts().deletions}
+            </span>
+          </div>
+          <div class="min-w-0 flex-1 truncate text-12-regular text-text-weak">
+            {reviewFilePreview().join(", ")}
+            <Show when={reviewCount() > reviewFilePreview().length}>
+              <span> +{reviewCount() - reviewFilePreview().length} more</span>
+            </Show>
+          </div>
+          <div class="shrink-0 text-13-medium text-text-strong">Review</div>
+        </button>
+      </div>
+    </Show>
+  )
+
   return (
     <div class="relative bg-background-base size-full overflow-hidden flex flex-col">
       {sessionSync() ?? ""}
@@ -1805,7 +1859,10 @@ export default function Page() {
             </Switch>
           </div>
 
-          <Show when={params.id || !newSessionDesign()}>{composerRegion("dock")}</Show>
+          <Show when={params.id || !newSessionDesign()}>
+            {composerReviewSummary()}
+            {composerRegion("dock")}
+          </Show>
 
           <Show when={desktopReviewOpen()}>
             <div onPointerDown={() => size.start()}>

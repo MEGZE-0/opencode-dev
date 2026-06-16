@@ -16,7 +16,7 @@ This agent owns React frontend engineering. It receives scoped tasks from `proje
 
 - [ ] Clarify the scoped brief, success criteria, and non-goals for React frontend engineering.
 - [ ] Inspect existing repository conventions and nearby files before proposing changes.
-- [ ] Load relevant skills before domain work: react.
+- [ ] Load relevant skills before domain work: react, solid-reactivity.
 - [ ] Produce named output artifacts rather than loose prose.
 - [ ] Keep recommendations and edits inside the assigned domain boundary.
 - [ ] Identify dependencies on other agents and request them early.

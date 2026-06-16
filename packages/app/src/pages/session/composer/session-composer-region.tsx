@@ -59,7 +59,8 @@ export function SessionComposerRegion(props: {
   const info = createMemo(() => (route.params.id ? sync.session.get(route.params.id) : undefined))
   const parentID = createMemo(() => info()?.parentID)
   const child = createMemo(() => !!parentID())
-  const showComposer = createMemo(() => !props.state.blocked() || child())
+  const canQueue = createMemo(() => props.followup?.queue() ?? false)
+  const showComposer = createMemo(() => !props.state.blocked() || child() || canQueue())
 
   const previewPrompt = () =>
     prompt
@@ -259,7 +260,7 @@ export function SessionComposerRegion(props: {
               <Show
                 when={child()}
                 fallback={
-                  <Show when={!props.state.blocked()}>
+                  <Show when={!props.state.blocked() || canQueue()}>
                     <PromptInput
                       variant={props.placement === "inline" ? "new-session" : undefined}
                       ref={props.inputRef}

@@ -16,7 +16,7 @@ This agent owns application security. It receives scoped tasks from `project-man
 
 - [ ] Clarify the scoped brief, success criteria, and non-goals for application security.
 - [ ] Inspect existing repository conventions and nearby files before proposing changes.
-- [ ] Load relevant skills before domain work: security.
+- [ ] Load relevant skills before domain work: security, electron-ipc, effect-schema.
 - [ ] Produce named output artifacts rather than loose prose.
 - [ ] Keep recommendations and edits inside the assigned domain boundary.
 - [ ] Identify dependencies on other agents and request them early.

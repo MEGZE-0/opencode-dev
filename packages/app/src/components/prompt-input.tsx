@@ -80,7 +80,7 @@ import { pathKey } from "@/utils/path-key"
 import { base64Encode } from "@nexusflow/core/util/encode"
 import { displayName } from "@/pages/layout/helpers"
 import type { Agent } from "@nexusflow/sdk/v2/client"
-import { PetCompanion } from "./pet-companion"
+import { BUILTIN_PETS, PetCompanion, resolvePetDefinition } from "./pet-companion"
 import { petActivity } from "@/utils/pet"
 
 interface PromptInputProps {
@@ -95,6 +95,59 @@ interface PromptInputProps {
   onQueue?: (draft: FollowupDraft) => void
   onAbort?: () => void
   onSubmit?: () => void
+}
+
+const primaryRoutingProfiles: Record<string, readonly string[]> = {
+  "project-manager": [
+    "strategist",
+    "coder",
+    "researcher",
+    "tester",
+    "react-specialist",
+    "typescript-specialist",
+    "ui-designer",
+    "vite-specialist",
+    "testing-frontend",
+    "performance-specialist",
+    "accessibility-specialist",
+    "nodejs-specialist",
+    "database-architect",
+    "api-architect",
+    "security-specialist",
+    "devops-specialist",
+    "github-specialist",
+    "shopify-theme-specialist",
+    "wordpress-theme-developer",
+    "seo-specialist",
+    "aeo-specialist",
+    "geo-specialist",
+    "brand-strategist",
+    "growth-hacker",
+  ],
+  planner: [
+    "strategist",
+    "researcher",
+    "frontend-engineer",
+    "performance-engineer",
+    "devops-engineer",
+    "seo-strategist",
+    "ecommerce-specialist",
+    "security-specialist",
+    "prompt-engineer",
+  ],
+  orchestrator: ["coder", "researcher", "tester", "react-specialist", "nodejs-specialist", "github-specialist"],
+  build: ["coder", "tester", "typescript-specialist", "nodejs-specialist", "vite-specialist"],
+  plan: ["strategist", "researcher", "prompt-engineer"],
+  reporter: ["content-writer", "copywriter", "prompt-engineer"],
+  "quality-director": [
+    "tester",
+    "testing-frontend",
+    "performance-specialist",
+    "accessibility-specialist",
+    "security-specialist",
+    "prompt-engineer",
+  ],
+  triage: ["duplicate-pr", "github-specialist", "security-specialist"],
 }
 
 const EXAMPLES = [
@@ -1436,6 +1489,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     title: language.t("command.agent.cycle"),
     keybind: command.keybind("agent.cycle"),
     options: local.agent.list(),
+    specialists: sync.data.agent.filter((agent) => !agent.hidden && agent.mode === "subagent"),
     current: local.agent.current(),
     style: control(),
     onSelect: (value) => {
@@ -1456,11 +1510,65 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       waiting:
         !!sessionID &&
         ((sync.data.permission[sessionID]?.length ?? 0) > 0 || (sync.data.question[sessionID]?.length ?? 0) > 0),
-      toolRunning: parts.some((part) => part.type === "tool" && part.state.status === "running"),
+      toolRunning: parts.some(
+        (part) => part.type === "tool" && ["pending", "running"].includes(part.state?.status ?? ""),
+      ),
       hasReasoning: parts.some((part) => part.type === "reasoning" && part.text.trim().length > 0),
       hasResponse: parts.some((part) => part.type === "text" && part.text.trim().length > 0),
       error: assistant?.role === "assistant" && !!assistant.error,
     })
+  })
+  const petDetail = createMemo(() => {
+    const sessionID = params.id
+    const messages = sessionID ? (sync.data.message[sessionID] ?? []) : []
+    const assistant = messages.findLast((message) => message.role === "assistant")
+    const parts = assistant ? (sync.data.part[assistant.id] ?? []) : []
+    const tool = parts.find((part) => part.type === "tool" && ["pending", "running"].includes(part.state?.status ?? ""))
+    if (tool?.type === "tool") return `Using ${tool.tool}.`
+    const reasoning = parts.findLast((part) => part.type === "reasoning" && part.text.trim().length > 0)
+    if (reasoning?.type === "reasoning") return "Thinking through the request."
+    const text = parts.findLast((part) => part.type === "text" && part.text.trim().length > 0)
+    if (working() && text?.type === "text") return "Writing the response."
+    if (prompt.dirty()) return "Listening while you type."
+    return undefined
+  })
+  createEffect(() => {
+    if (!platform.syncPetWindow) return
+    void platform
+      .syncPetWindow({
+        enabled: settings.appearance.pet.enabled(),
+        pet: resolvePetDefinition(settings.appearance.pet.selected(), settings.appearance.pet.custom()),
+        availablePets: [...BUILTIN_PETS, ...settings.appearance.pet.custom()],
+        activity: petState(),
+        motion: settings.appearance.pet.motion(),
+        detail: petDetail(),
+        behavior: settings.appearance.pet.behavior(),
+      })
+      .catch(() => undefined)
+  })
+  createEffect(() => {
+    if (!platform.onPetWindowAction) return
+    const stop = platform.onPetWindowAction((action) => {
+      if (action.type === "close") {
+        settings.appearance.pet.setEnabled(false)
+        return
+      }
+      settings.appearance.pet.select(action.id)
+      settings.appearance.pet.setEnabled(true)
+    })
+    onCleanup(stop)
+  })
+  onCleanup(() => {
+    if (!platform.syncPetWindow) return
+    void platform
+      .syncPetWindow({
+        enabled: false,
+        pet: resolvePetDefinition(settings.appearance.pet.selected(), settings.appearance.pet.custom()),
+        activity: "idle",
+        motion: settings.appearance.pet.motion(),
+        behavior: settings.appearance.pet.behavior(),
+      })
+      .catch(() => undefined)
   })
   const newProjectTriggerState = createMemo<ComposerPickerTriggerState>(() => ({
     action: "prompt-project",
@@ -1474,12 +1582,15 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   return (
     <div class="relative size-full flex flex-col gap-0">
       {(promptReady(), null)}
-      <Show when={settings.appearance.pet.enabled()}>
+      <Show when={settings.appearance.pet.enabled() && !platform.syncPetWindow}>
         <PetCompanion
           selected={settings.appearance.pet.selected()}
           custom={settings.appearance.pet.custom()}
           activity={petState()}
           motion={settings.appearance.pet.motion()}
+          position={settings.appearance.pet.position()}
+          behavior={settings.appearance.pet.behavior()}
+          setPosition={(position) => settings.appearance.pet.setPosition(position)}
         />
       </Show>
       <PromptPopover
@@ -2037,6 +2148,7 @@ type ComposerAgentControlState = {
   title: string
   keybind: string
   options: Agent[]
+  specialists: Agent[]
   current?: Agent
   style: JSX.CSSProperties | undefined
   onSelect: (value: Agent | undefined) => void
@@ -2153,14 +2265,27 @@ function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
         .some((item) => item.toLowerCase().includes(value)),
     )
   })
+  const specialistResults = createMemo(() => {
+    const value = search().trim().toLowerCase()
+    if (!value) return props.state.specialists
+    return props.state.specialists.filter((agent) =>
+      [agent.name, agent.description, agent.model?.modelID, agent.model?.providerID]
+        .filter((item): item is string => !!item)
+        .some((item) => item.toLowerCase().includes(value)),
+    )
+  })
   const primary = createMemo(() => results().filter((agent) => agent.mode !== "subagent"))
-  const specialists = createMemo(() => results().filter((agent) => agent.mode === "subagent"))
+  const specialistsByName = createMemo(() => new Map(props.state.specialists.map((agent) => [agent.name, agent])))
   const select = (agent: Agent) => {
     props.state.onSelect(agent)
     setOpen(false)
     setSearch("")
   }
-  const group = (label: string, agents: Agent[]) => (
+  const automaticSpecialists = (agent: Agent) =>
+    (primaryRoutingProfiles[agent.name] ?? [])
+      .map((name) => specialistsByName().get(name))
+      .filter((item): item is Agent => !!item)
+  const group = (label: string, agents: Agent[], options?: { readonly?: boolean }) => (
     <Show when={agents.length > 0}>
       <div class="px-3 pb-1 pt-2 text-[10px] font-[600] uppercase tracking-[0.08em] text-v2-text-text-faint">
         {label}
@@ -2169,8 +2294,14 @@ function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
         {(agent) => (
           <button
             type="button"
-            class="flex w-full items-start gap-2 rounded px-3 py-2 text-left hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
-            onClick={() => select(agent)}
+            class={`flex w-full items-start gap-2 rounded px-3 py-2 text-left focus-visible:outline-none ${
+              options?.readonly
+                ? "cursor-default opacity-80"
+                : "hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
+            }`}
+            onClick={() => {
+              if (!options?.readonly) select(agent)
+            }}
           >
             <span
               class="mt-1.5 size-2 shrink-0 rounded-full"
@@ -2188,11 +2319,51 @@ function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
                 </Show>
               </span>
               <span class="line-clamp-2 text-[11px] font-[440] leading-4 text-v2-text-text-faint">
-                {agent.description ?? `Specialized ${agent.name.replaceAll("-", " ")} agent.`}
+                {options?.readonly
+                  ? (agent.description ?? `Called automatically by an orchestration agent when relevant.`)
+                  : (agent.description ??
+                    (agent.name === "project-manager"
+                      ? "Automatically routes complex work to parallel specialist agents."
+                      : `Primary ${agent.name.replaceAll("-", " ")} agent.`))}
               </span>
+              <Show when={!options?.readonly && automaticSpecialists(agent).length > 0}>
+                <span class="mt-1.5 flex flex-wrap gap-1">
+                  <span class="rounded bg-v2-background-bg-base px-1.5 py-0.5 text-[10px] font-[560] leading-3 text-v2-text-text-muted">
+                    Automatic specialists
+                  </span>
+                  <For each={automaticSpecialists(agent).slice(0, 6)}>
+                    {(item) => (
+                      <span class="rounded bg-v2-background-bg-base px-1.5 py-0.5 text-[10px] font-[500] leading-3 text-v2-text-text-faint">
+                        {item.name}
+                      </span>
+                    )}
+                  </For>
+                  <Show when={automaticSpecialists(agent).length > 6}>
+                    <span class="rounded bg-v2-background-bg-base px-1.5 py-0.5 text-[10px] font-[500] leading-3 text-v2-text-text-faint">
+                      +{automaticSpecialists(agent).length - 6} more
+                    </span>
+                  </Show>
+                </span>
+              </Show>
+              <Show when={!options?.readonly && skillFocus(agent).length > 0}>
+                <span class="mt-1 flex flex-wrap gap-1">
+                  <For each={skillFocus(agent).slice(0, 5)}>
+                    {(item) => (
+                      <span class="rounded border border-v2-border-border-muted px-1.5 py-0.5 text-[10px] font-[500] leading-3 text-v2-text-text-faint">
+                        {item}
+                      </span>
+                    )}
+                  </For>
+                </span>
+              </Show>
             </span>
-            <Show when={props.state.current?.name === agent.name}>
+            <Show when={!options?.readonly && props.state.current?.name === agent.name}>
               <Icon name="check-small" size="small" class="mt-0.5 shrink-0 text-v2-icon-icon-base" />
+            </Show>
+            <Show when={options?.readonly}>
+              <span class="mt-0.5 shrink-0 rounded bg-v2-background-bg-base px-1.5 py-0.5 text-[10px] font-[500] leading-3 text-v2-text-text-faint">
+                auto
+              </span>
             </Show>
           </button>
         )}
@@ -2251,16 +2422,18 @@ function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
               <input
                 ref={(element) => (searchRef = element)}
                 value={search()}
-                placeholder={`Search ${props.state.options.length} agents`}
+                placeholder={`Search ${props.state.options.length + props.state.specialists.length} agents`}
                 class="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-[440] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
                 onInput={(event) => setSearch(event.currentTarget.value)}
               />
-              <span class="text-[10px] font-[500] text-v2-text-text-faint">{results().length}</span>
+              <span class="text-[10px] font-[500] text-v2-text-text-faint">
+                {results().length + specialistResults().length}
+              </span>
             </div>
             <div class="max-h-[360px] overflow-y-auto p-1">
               {group("Primary agents", primary())}
-              {group("Specialists", specialists())}
-              <Show when={results().length === 0}>
+              {group("Automatic specialists", specialistResults(), { readonly: true })}
+              <Show when={results().length + specialistResults().length === 0}>
                 <div class="px-3 py-8 text-center text-[12px] text-v2-text-text-faint">No matching agents</div>
               </Show>
             </div>
@@ -2269,6 +2442,25 @@ function ComposerAgentControl(props: { state: ComposerAgentControlState }) {
       </KobaltePopover>
     </Show>
   )
+}
+
+function skillFocus(agent: Agent) {
+  const value = `${agent.name} ${agent.description ?? ""}`.toLowerCase()
+  const rules: [RegExp, string][] = [
+    [/\b(project|parallel|orchestrat|specialist|decompose|complex)\b/, "orchestration"],
+    [/\b(plan|strategy|roadmap|architecture)\b/, "planning"],
+    [/\b(quality|test|review|validation|gate)\b/, "quality"],
+    [/\b(report|summary|deliverable|aggregation)\b/, "reporting"],
+    [/\b(github|issue|pull request|pr|triage)\b/, "GitHub"],
+    [/\b(code|build|implement|edit|tool)\b/, "implementation"],
+    [/\b(security|auth|secret)\b/, "security"],
+    [/\b(performance|lighthouse|slow|memory)\b/, "performance"],
+    [/\b(seo|aeo|geo|content)\b/, "SEO/content"],
+    [/\b(shopify|wordpress|commerce|woocommerce)\b/, "commerce"],
+  ]
+  return rules
+    .filter((item) => item[0].test(value))
+    .map((item) => item[1])
 }
 
 function ComposerModelControl(props: { state: ComposerModelControlState }) {
